@@ -1,5 +1,5 @@
 <script setup>
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import WidgetView from '@/components/widgets/WidgetView.vue'
 import PhotoPickerDialog from '@/components/widgets/PhotoPickerDialog.vue'
 import { dockApps, homeApps } from '@/apps'
@@ -12,9 +12,11 @@ import {
   theme,
   WALLPAPERS,
   ICON_STYLES,
+  DESKTOP_TEXT_MODES,
   DEFAULT_DESKTOP_THEME,
   wallpaperCss,
   iconStyleVars,
+  desktopTextVars,
   applyTheme,
   compressImageFile
 } from '@/stores/theme'
@@ -210,18 +212,28 @@ function onAdd(def) {
 const draft = ref({
   wallpaper: theme.wallpaper,
   iconStyle: theme.iconStyle,
+  desktopTextMode: theme.desktopTextMode,
   customImage: theme.customImage,
 })
 
+watch(
+  () => theme.desktopTextMode,
+  (next, prev) => {
+    if (draft.value.desktopTextMode === prev) draft.value.desktopTextMode = next
+  }
+)
+
 const previewStyle = computed(() => ({
   background: wallpaperCss(draft.value.wallpaper, draft.value.customImage),
-  ...iconStyleVars(draft.value.iconStyle)
+  ...iconStyleVars(draft.value.iconStyle),
+  ...desktopTextVars(draft.value.desktopTextMode)
 }))
 
 const isApplied = computed(
   () =>
     draft.value.wallpaper === theme.wallpaper &&
     draft.value.iconStyle === theme.iconStyle &&
+    draft.value.desktopTextMode === theme.desktopTextMode &&
     draft.value.customImage === theme.customImage &&
     JSON.stringify(customIconDraft.value) === JSON.stringify(theme.customIcons || {})
 )
@@ -247,6 +259,9 @@ function pickWallpaper(id) {
 }
 function pickIconStyle(id) {
   draft.value.iconStyle = id
+}
+function pickDesktopTextMode(id) {
+  draft.value.desktopTextMode = id
 }
 
 const fileInput = ref(null)
@@ -289,7 +304,12 @@ function confirmResetDesktop() {
 function performResetDesktop() {
   resetDesktop()
   applyTheme({ ...DEFAULT_DESKTOP_THEME })
-  draft.value = { wallpaper: DEFAULT_DESKTOP_THEME.wallpaper, iconStyle: DEFAULT_DESKTOP_THEME.iconStyle, customImage: DEFAULT_DESKTOP_THEME.customImage }
+  draft.value = {
+    wallpaper: DEFAULT_DESKTOP_THEME.wallpaper,
+    iconStyle: DEFAULT_DESKTOP_THEME.iconStyle,
+    desktopTextMode: DEFAULT_DESKTOP_THEME.desktopTextMode,
+    customImage: DEFAULT_DESKTOP_THEME.customImage
+  }
   customIconDraft.value = {}
   showToast('桌面已重置为初始状态')
 }
@@ -416,6 +436,29 @@ function showToast(text) {
           <span v-for="w in WALLPAPERS" :key="w.id">{{ w.name }}</span>
         </div>
         <input ref="fileInput" type="file" accept="image/*" hidden @change="onUpload" />
+      </div>
+
+      <div class="group">
+        <h2>桌面文本颜色</h2>
+        <p class="icon-help">切换桌面应用名称与透明组件的文字颜色；夜间为白色，日间为原有深色</p>
+        <div class="text-color-options" role="radiogroup" aria-label="桌面文本颜色">
+          <button
+            v-for="m in DESKTOP_TEXT_MODES"
+            :key="m.id"
+            type="button"
+            role="radio"
+            :aria-checked="draft.desktopTextMode === m.id"
+            class="text-color-option"
+            :class="{ on: draft.desktopTextMode === m.id }"
+            @click="pickDesktopTextMode(m.id)"
+          >
+            <span class="text-color-badge" :class="`is-${m.id}`">Aa</span>
+            <span class="text-color-copy">
+              <strong>{{ m.name }}</strong>
+              <small>{{ m.desc }}</small>
+            </span>
+          </button>
+        </div>
       </div>
 
       <div class="group">
@@ -777,8 +820,9 @@ function showToast(text) {
   align-items: center;
   font-size: 9px;
   font-weight: 600;
-  color: var(--ios-label);
+  color: var(--desktop-text-strong, var(--ios-label));
   padding: 0 4px 14px;
+  transition: color 0.25s ease;
 }
 .mock-bars {
   display: flex;
@@ -787,8 +831,9 @@ function showToast(text) {
 }
 .mock-bars i {
   width: 3px;
-  background: var(--ios-label);
+  background: var(--desktop-text-strong, var(--ios-label));
   border-radius: 1px;
+  transition: background 0.25s ease;
 }
 .mock-bars i:nth-child(1) { height: 4px; }
 .mock-bars i:nth-child(2) { height: 6px; }
@@ -964,6 +1009,68 @@ function showToast(text) {
   color: var(--ios-secondary);
   font-size: 12px;
   line-height: 1.45;
+}
+.text-color-options {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+.text-color-option {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  padding: 12px;
+  border: 1.5px solid transparent;
+  border-radius: 18px;
+  background: var(--ios-fill);
+  color: var(--ios-label);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 0.2s ease, background 0.2s ease;
+}
+.text-color-option.on {
+  border-color: var(--ios-green);
+  background: var(--ios-green-soft);
+}
+.text-color-option:active {
+  opacity: 0.8;
+}
+.text-color-badge {
+  flex: none;
+  width: 36px;
+  height: 36px;
+  border-radius: 11px;
+  display: grid;
+  place-items: center;
+  font-size: 14px;
+  font-weight: 600;
+}
+.text-color-badge.is-day {
+  background: #ffffff;
+  color: #333333;
+  border: 0.5px solid var(--ios-separator);
+}
+.text-color-badge.is-night {
+  background: #1c1c1e;
+  color: #ffffff;
+}
+.text-color-copy {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  gap: 2px;
+}
+.text-color-copy strong {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--ios-label);
+}
+.text-color-copy small {
+  font-size: 11px;
+  color: var(--ios-secondary);
+  line-height: 1.3;
 }
 .app-icon-grid {
   display: grid;

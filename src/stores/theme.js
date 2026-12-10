@@ -111,6 +111,12 @@ export const ICON_STYLES = [
   }
 ]
 
+// 桌面文本颜色预设：日间保持原有深色文字，夜间为白色文字
+export const DESKTOP_TEXT_MODES = [
+  { id: 'day', name: '日间', desc: '深色文本，适合浅色壁纸' },
+  { id: 'night', name: '夜间', desc: '白色文本，适合深色壁纸' }
+]
+
 export const theme = reactive({
   // 壁纸 id，如 'mint', 'cream' 或 'custom'
   wallpaper: 'pearl',
@@ -118,6 +124,8 @@ export const theme = reactive({
   customImage: '',
   // 图标风格 id
   iconStyle: 'default',
+  // 桌面文本颜色模式：'day'（日间原有颜色）或 'night'（夜间白色）
+  desktopTextMode: 'day',
   // 自定义单个应用图标映射：{ [appId]: '图片 URL 或相册图片 Base64' }
   customIcons: {},
   // 组件白色部分液态玻璃质感化
@@ -157,6 +165,36 @@ export function iconStyleVars(styleId) {
   return found?.vars || ICON_STYLES[0].vars
 }
 
+// 获取桌面文本颜色 CSS 变量
+export function desktopTextVars(mode = 'day') {
+  if (mode === 'night') {
+    return {
+      '--desktop-text': '#ffffff',
+      '--desktop-text-glass': '#ffffff',
+      '--desktop-text-shadow': '0 1px 3px rgba(0, 0, 0, 0.45)',
+      '--desktop-text-glass-shadow': '0 1px 3px rgba(0, 0, 0, 0.45)',
+      '--desktop-text-strong': '#ffffff',
+      '--desktop-text-muted': 'rgba(255, 255, 255, 0.82)',
+      '--desktop-build-info': 'rgba(255, 255, 255, 0.82)',
+      '--desktop-couple-text': '#ffffff',
+      '--desktop-dot': 'rgba(255, 255, 255, 0.36)',
+      '--desktop-dot-active': 'rgba(255, 255, 255, 0.92)'
+    }
+  }
+  return {
+    '--desktop-text': '#333333',
+    '--desktop-text-glass': '#2b2b2e',
+    '--desktop-text-shadow': 'none',
+    '--desktop-text-glass-shadow': '0 1px 2px rgba(255, 255, 255, 0.85)',
+    '--desktop-text-strong': '#3f4145',
+    '--desktop-text-muted': '#8a8d93',
+    '--desktop-build-info': '#8b919a',
+    '--desktop-couple-text': '#2b2b2b',
+    '--desktop-dot': 'rgba(60, 65, 70, 0.28)',
+    '--desktop-dot-active': 'rgba(45, 50, 55, 0.78)'
+  }
+}
+
 // 从 IndexedDB 读取主题配置
 loadValue('theme').then((saved) => {
   if (saved) {
@@ -167,6 +205,9 @@ loadValue('theme').then((saved) => {
     }
     if (typeof saved.customImage === 'string') theme.customImage = saved.customImage
     if (typeof saved.iconStyle === 'string') theme.iconStyle = saved.iconStyle
+    if (saved.desktopTextMode === 'day' || saved.desktopTextMode === 'night') {
+      theme.desktopTextMode = saved.desktopTextMode
+    }
     if (typeof saved.widgetGlass === 'boolean') theme.widgetGlass = saved.widgetGlass
     if (typeof saved.iconGlass === 'boolean') theme.iconGlass = saved.iconGlass
     if (typeof saved.glassTint === 'string') theme.glassTint = saved.glassTint
@@ -199,6 +240,7 @@ watch(
       wallpaper: theme.wallpaper,
       customImage: theme.customImage,
       iconStyle: theme.iconStyle,
+      desktopTextMode: theme.desktopTextMode,
       widgetGlass: theme.widgetGlass,
       iconGlass: theme.iconGlass,
       glassTint: theme.glassTint,
@@ -216,6 +258,7 @@ watch(
 export const DEFAULT_DESKTOP_THEME = {
   wallpaper: 'pearl',
   iconStyle: 'default',
+  desktopTextMode: 'day',
   customImage: '',
   customIcons: {},
   widgetGlass: false,
@@ -223,9 +266,10 @@ export const DEFAULT_DESKTOP_THEME = {
   glassTint: 'clear'
 }
 
-export function applyTheme({ wallpaper, iconStyle, customImage, customIcons, widgetGlass, iconGlass, glassTint }) {
+export function applyTheme({ wallpaper, iconStyle, desktopTextMode, customImage, customIcons, widgetGlass, iconGlass, glassTint }) {
   if (wallpaper !== undefined) theme.wallpaper = wallpaper
   if (iconStyle !== undefined) theme.iconStyle = iconStyle
+  if (desktopTextMode === 'day' || desktopTextMode === 'night') theme.desktopTextMode = desktopTextMode
   if (customImage !== undefined) theme.customImage = customImage
   if (customIcons !== undefined) theme.customIcons = { ...customIcons }
   if (widgetGlass !== undefined) theme.widgetGlass = widgetGlass

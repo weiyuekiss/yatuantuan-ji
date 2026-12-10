@@ -449,8 +449,8 @@ const dragFloatY = computed(() => dragOrigin.y + drag.dy)
 .drag-float :deep(.widget) { width: 100%; height: 100%; }
 .app-cell.lifted { filter: drop-shadow(0 1px 2px rgba(0,0,0,.06)); }
 .page-dots { position: absolute; bottom: 10px; left: 50%; display: flex; gap: 8px; transform: translateX(-50%); }
-.page-dots button { width: 7px; height: 7px; padding: 0; border: 0; border-radius: 50%; background: rgba(60,65,70,.28); }
-.page-dots button.on { background: rgba(45,50,55,.78); }
+.page-dots button { width: 7px; height: 7px; padding: 0; border: 0; border-radius: 50%; background: var(--desktop-dot, rgba(60,65,70,.28)); }
+.page-dots button.on { background: var(--desktop-dot-active, rgba(45,50,55,.78)); }
 
 /* 小组件：铺满所占格子，四周留白与图标间距一致 */
 .widget-slot {

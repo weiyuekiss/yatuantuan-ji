@@ -9,9 +9,10 @@ import ReplyNoticeStack from '@/components/ReplyNoticeStack.vue'
 import OnboardingDialog from '@/components/OnboardingDialog.vue'
 import { dockApps, homeApps } from '@/apps'
 import { activeApp, closeApp } from '@/stores/desktop'
-import { theme, wallpaperCss, glassVars } from '@/stores/theme'
+import { theme, wallpaperCss, glassVars, desktopTextVars } from '@/stores/theme'
 import { checkForAppUpdate, reloadWithLatestVersion, updateAvailable, appVersion, appBuildTime } from '@/pwa'
 import { ensureBuiltinContacts } from '@/stores/builtinContacts'
+import { initProactiveChat, stopProactiveChat } from '@/stores/proactiveChat'
 
 
 // Dock 已移除，原 Dock 应用与主屏应用一起放在主屏网格上
@@ -26,7 +27,7 @@ let buildInfoTimer
 
 onMounted(() => {
   void checkForAppUpdate()
-  void ensureBuiltinContacts()
+  void ensureBuiltinContacts().then(() => initProactiveChat())
   const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches
   enterTimer = window.setTimeout(() => {
     showWelcome.value = false
@@ -36,13 +37,15 @@ onMounted(() => {
 onUnmounted(() => {
   window.clearTimeout(enterTimer)
   window.clearTimeout(buildInfoTimer)
+  stopProactiveChat()
 })
 
-// 桌面壁纸与全局图标风格、液态玻璃质感 CSS 变量
+// 桌面壁纸与全局图标风格、液态玻璃质感、桌面文本颜色 CSS 变量
 const desktopStyle = computed(() => {
   return {
     background: wallpaperCss(theme.wallpaper, theme.customImage),
-    ...glassVars(theme.glassTint)
+    ...glassVars(theme.glassTint),
+    ...desktopTextVars(theme.desktopTextMode)
   }
 })
 
@@ -150,7 +153,7 @@ watch(statusThemeColor, (color) => {
   right: 10px;
   bottom: calc(env(safe-area-inset-bottom, 0px) + 3px);
   z-index: 2;
-  color: #8b919a;
+  color: var(--desktop-build-info, #8b919a);
   font-size: 10px;
   line-height: 1.3;
   pointer-events: none;

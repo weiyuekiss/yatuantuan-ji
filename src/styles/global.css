@@ -1,11 +1,12 @@
 /* 全局字体：Chiron Hei HK VF（由 ZeoSeven 字体服务提供），统一各设备的中文显示 */
 @import url("https://fontsapi.zeoseven.com/547/main/result.css");
+@import url("https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600&display=swap");
 
 :root {
   --cols: 4;                         /* 横向 4 格 */
   --rows: 6;                         /* 纵向 6 格 */
   --icon-size: min(15vw, 64px);
-  --icon-radius: 50%;
+  --icon-radius: 24%;
   --side-pad: 6vw;
 }
 

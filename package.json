@@ -4,9 +4,9 @@
   "version": "0.2.0",
   "type": "module",
   "scripts": {
-    "dev": "vite --host",
+    "dev": "vite --port 3000 --host 0.0.0.0",
     "build": "vite build",
-    "preview": "vite preview --host",
+    "preview": "vite preview --port 3000 --host 0.0.0.0",
     "deploy": "npm run build && wrangler deploy",
     "cf-typegen": "wrangler types"
   },

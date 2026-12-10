@@ -1,17 +1,18 @@
 <script setup>
 // 设置应用：iOS 26 风格的分组列表，无顶栏
 import { ref } from 'vue'
-import { Cat, Database, PawPrint, Plug, UserRound } from 'lucide-vue-next'
+import { BellRing, Cat, Database, PawPrint, Plug, UserRound } from 'lucide-vue-next'
 import { exportAllData, replaceAllData } from '@/stores/db'
 import { userProfile } from '@/stores/settings'
 import { petSettings, persistPetSettings } from '@/stores/pet'
 import ApiSection from './settings/ApiSection.vue'
 import ProfileSection from './settings/ProfileSection.vue'
 import PetSection from './settings/PetSection.vue'
+import ProactiveSection from './settings/ProactiveSection.vue'
 
 const emit = defineEmits(['close'])
 
-const currentPage = ref('main') // 'main' | 'api' | 'profile' | 'pet'
+const currentPage = ref('main') // 'main' | 'api' | 'profile' | 'pet' | 'proactive'
 const backupInput = ref(null)
 const isImporting = ref(false)
 const showStorageDialog = ref(false)
@@ -147,6 +148,11 @@ function navigateTo(page) {
             <span class="ios-row-text">人设配置</span>
             <span class="ios-chevron" aria-hidden="true">›</span>
           </button>
+          <button class="ios-row" type="button" aria-label="进入主动发消息与追发设置" @click="navigateTo('proactive')">
+            <span class="ios-icon ios-icon-blue" aria-hidden="true"><BellRing :size="18" :stroke-width="2" /></span>
+            <span class="ios-row-text">主动发消息与追发</span>
+            <span class="ios-chevron" aria-hidden="true">›</span>
+          </button>
           <button class="ios-row" type="button" aria-label="打开数据存储选项" @click="showStorageDialog = true">
             <span class="ios-icon ios-icon-green" aria-hidden="true"><Database :size="18" :stroke-width="2" /></span>
             <span class="ios-row-text">数据存储</span>
@@ -161,6 +167,7 @@ function navigateTo(page) {
 
       <ProfileSection v-else-if="currentPage === 'profile'" @toast="showToast" @back="currentPage = 'main'" />
       <PetSection v-else-if="currentPage === 'pet'" @toast="showToast" @back="currentPage = 'main'" />
+      <ProactiveSection v-else-if="currentPage === 'proactive'" @toast="showToast" @back="currentPage = 'main'" />
     </main>
 
     <transition name="ios-fade">

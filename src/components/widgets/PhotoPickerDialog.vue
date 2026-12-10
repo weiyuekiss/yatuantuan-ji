@@ -13,7 +13,7 @@ const props = defineProps({
 const emit = defineEmits(['save', 'close'])
 
 const tab = ref('album') // 'album' | 'url'
-const dateInput = ref(/^\\d{4}-\\d{2}-\\d{2}$/.test(props.modelValue) ? props.modelValue : '')
+const dateInput = ref(/^\d{4}-\d{2}-\d{2}$/.test(props.modelValue) ? props.modelValue : '')
 const textInput = ref(props.modelValue)
 const urlInput = ref(props.modelValue.startsWith('http') ? props.modelValue : '')
 const albumImage = ref(props.modelValue.startsWith('data:') ? props.modelValue : '')
@@ -130,7 +130,13 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
 
         <!-- 预览：拍立得小样 -->
         <div class="preview-card">
-        <div v-if="props.kind === 'date'" class="preview-date">已经在一起 {{ dateInput ? Math.max(0, Math.floor((new Date().setHours(0,0,0,0) - new Date(`${dateInput}T00:00:00`)) / 86400000) + 1) : 0 }} 天</div>
+        <div v-if="props.kind === 'date'" class="preview-date">
+          <template v-if="props.eyebrow === 'COUNTDOWN'">
+            <template v-if="!dateInput">选择目标日期</template>
+            <template v-else>{{ Math.round((new Date(`${dateInput}T00:00:00`) - new Date().setHours(0,0,0,0)) / 86400000) >= 0 ? `距离目标日还有 ${Math.round((new Date(`${dateInput}T00:00:00`) - new Date().setHours(0,0,0,0)) / 86400000)} 天` : `已过去 ${Math.abs(Math.round((new Date(`${dateInput}T00:00:00`) - new Date().setHours(0,0,0,0)) / 86400000))} 天` }}</template>
+          </template>
+          <template v-else>已经在一起 {{ dateInput ? Math.max(0, Math.floor((new Date().setHours(0,0,0,0) - new Date(`${dateInput}T00:00:00`)) / 86400000) + 1) : 0 }} 天</template>
+        </div>
           <div v-else-if="props.kind === 'text'" class="preview-text">{{ textInput || '输入主页文案' }}</div>
           <div v-else class="preview-photo">
             <img v-if="preview && !previewFailed" :src="preview" alt="照片预览" @error="onPreviewError" />
@@ -142,8 +148,8 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
 
         <div v-if="props.kind === 'date'" class="pane">
           <label class="field">
-            <span class="sr-only">在一起的日期</span>
-            <input v-model="dateInput" type="date" :max="new Date().toISOString().slice(0, 10)" />
+            <span class="sr-only">选择日期</span>
+            <input v-model="dateInput" type="date" :max="props.eyebrow === 'COUNTDOWN' ? undefined : new Date().toISOString().slice(0, 10)" />
           </label>
         </div>
         <div v-else-if="props.kind === 'text'" class="pane">

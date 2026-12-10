@@ -148,7 +148,8 @@ const customIcon = computed(() => {
 
 .app-name {
   font-size: 12px;
-  color: #333333;
+  color: var(--desktop-text, #333333);
+  text-shadow: var(--desktop-text-shadow, none);
   line-height: 1.2;
   font-weight: 450;
   letter-spacing: 0.02em;
@@ -156,7 +157,7 @@ const customIcon = computed(() => {
 }
 
 .app-name.glass-text {
-  color: #2b2b2e;
-  text-shadow: 0 1px 2px rgba(255, 255, 255, 0.85);
+  color: var(--desktop-text-glass, #2b2b2e);
+  text-shadow: var(--desktop-text-glass-shadow, 0 1px 2px rgba(255, 255, 255, 0.85));
 }
 </style>

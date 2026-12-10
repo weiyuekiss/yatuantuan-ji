@@ -1,6 +1,6 @@
 <script setup>
 // 所有小组件的统一渲染：按 type 切换内容，黑白灰配色，支持液态玻璃质感
-import { computed } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useNow } from '@/composables/useNow'
 import { theme } from '@/stores/theme'
 
@@ -69,10 +69,99 @@ const coupleDays = computed(() => {
   const today = new Date(now.value.getFullYear(), now.value.getMonth(), now.value.getDate())
   return Math.max(0, Math.floor((today - start) / 86400000) + 1)
 })
+
+// 倒数日：默认指向下一年元旦
+const countdownInfo = computed(() => {
+  const defaultTarget = `${now.value.getFullYear() + 1}-01-01`
+  const raw = props.data?.targetDate || defaultTarget
+  const target = new Date(`${raw}T00:00:00`)
+  const today = new Date(now.value.getFullYear(), now.value.getMonth(), now.value.getDate())
+  const diff = Number.isNaN(target.getTime()) ? 0 : Math.round((target - today) / 86400000)
+  const label = diff === 0 ? 'D-DAY' : diff > 0 ? `D-${diff}` : `D+${Math.abs(diff)}`
+  return {
+    label,
+    dateText: raw.replaceAll('-', '.')
+  }
+})
+
+// 时光进度：今日 / 本周 / 本年
+const timeProgress = computed(() => {
+  const y = now.value.getFullYear()
+  const isLeap = (y % 4 === 0 && y % 100 !== 0) || y % 400 === 0
+  const totalYearDays = isLeap ? 366 : 365
+  const todayPct = Math.min(100, Math.max(1, Math.round(((now.value.getHours() * 60 + now.value.getMinutes()) / 1440) * 100)))
+  const weekPct = Math.min(100, Math.max(1, Math.round(((now.value.getDay() * 24 + now.value.getHours()) / 168) * 100)))
+  const yearPct = Math.min(100, Math.max(1, Math.round((ddays.value / totalYearDays) * 100)))
+  return [
+    { key: 'today', label: 'TODAY', pct: todayPct },
+    { key: 'week', label: 'WEEK', pct: weekPct },
+    { key: 'year', label: 'YEAR', pct: yearPct }
+  ]
+})
+
+// 电量圆环（支持 Battery API 时实时读取，否则显示优雅默认值）
+const batteryLevel = ref(88)
+const batteryCharging = ref(false)
+const ringCircumference = 2 * Math.PI * 18
+const batteryDashOffset = computed(() => ringCircumference * (1 - batteryLevel.value / 100))
+
+let batteryManager = null
+const syncBattery = () => {
+  if (!batteryManager) return
+  batteryLevel.value = Math.round((batteryManager.level ?? 0.88) * 100)
+  batteryCharging.value = Boolean(batteryManager.charging)
+}
+
+onMounted(async () => {
+  if (typeof navigator !== 'undefined' && typeof navigator.getBattery === 'function') {
+    try {
+      batteryManager = await navigator.getBattery()
+      syncBattery()
+      batteryManager.addEventListener?.('levelchange', syncBattery)
+      batteryManager.addEventListener?.('chargingchange', syncBattery)
+    } catch {
+      // ignore unsupported browser restrictions
+    }
+  }
+})
+
+onBeforeUnmount(() => {
+  if (batteryManager) {
+    batteryManager.removeEventListener?.('levelchange', syncBattery)
+    batteryManager.removeEventListener?.('chargingchange', syncBattery)
+    batteryManager = null
+  }
+})
 </script>
 
 <template>
-  <div class="widget" :class="[`w-${props.type}`, { 'is-glass': isGlass, 'is-flat': ['clock-analog', 'clock-date', 'clock-bold', 'music-disc', 'profile-card-clean', 'couple-day'].includes(props.type) }]">
+  <div
+    class="widget"
+    :class="[
+      `w-${props.type}`,
+      {
+        'is-glass': isGlass,
+        'is-flat': [
+          'clock-analog',
+          'clock-date',
+          'clock-bold',
+          'music-disc',
+          'profile-card-clean',
+          'couple-day',
+          'ins-countdown',
+          'ins-vinyl-mini',
+          'ins-battery-ring',
+          'ins-minimal-quote',
+          'ins-lyric-bar',
+          'ins-week-minimal',
+          'ins-note-pad',
+          'ins-progress-year',
+          'ins-grid-gallery',
+          'ins-calendar-clean'
+        ].includes(props.type)
+      }
+    ]"
+  >
     <!-- 2×2 极简时钟 -->
     <div v-if="type === 'clock-analog'" class="clock">
       <span v-for="i in 12" :key="i" class="tick" :style="{ transform: `rotate(${i * 30}deg)` }" />
@@ -118,7 +207,7 @@ const coupleDays = computed(() => {
     <!-- 4×2 日期加粗体时钟：上方日期，下方大号时间，类似 iOS 锁屏 -->
     <div v-else-if="type === 'clock-date'" class="clock-date">
       <span class="clock-date-line">{{ monthEn }} {{ day }} · {{ weekEn }}</span>
-      <span class="clock-date-time">{{ hh }}:{{ mm }}</span>
+      <span class="clock-date-time">{{ hh }}<i>:</i>{{ mm }}</span>
     </div>
 
     <!-- 4×2 粗体数字时钟，无卡片底色 -->
@@ -378,6 +467,160 @@ const coupleDays = computed(() => {
       </div>
     </div>
 
+    <!-- 2×2 INS 倒数日：无卡片底，支持编辑事件名与目标日期 -->
+    <div v-else-if="type === 'ins-countdown'" class="ins-countdown">
+      <button class="ins-cd-title" type="button" @click.stop="emit('custom-action', { key: 'title', title: '修改倒数日标题', eyebrow: 'COUNTDOWN', kind: 'text' })">
+        {{ data.title || '重要日子' }}
+      </button>
+      <div class="ins-cd-num">{{ countdownInfo.label }}</div>
+      <button class="ins-cd-date" type="button" @click.stop="emit('custom-action', { key: 'targetDate', title: '设置倒数日日期', eyebrow: 'COUNTDOWN', kind: 'date' })">
+        {{ countdownInfo.dateText }}
+      </button>
+    </div>
+
+    <!-- 2×2 INS 迷你黑胶：悬浮无底唱片与歌名 -->
+    <div v-else-if="type === 'ins-vinyl-mini'" class="ins-vinyl-mini">
+      <button class="ins-vinyl-disc" type="button" aria-label="设置唱片封面" @click.stop="emit('custom-action', { key: 'cover', title: '设置歌曲封面', eyebrow: 'ALBUM ART' })">
+        <span class="ins-vinyl-core">
+          <img v-if="data.cover" :src="data.cover" alt="" draggable="false" />
+          <i v-else />
+        </span>
+      </button>
+      <button class="ins-vinyl-song" type="button" @click.stop="emit('custom-action', { key: 'quote', title: '修改歌名', eyebrow: 'MUSIC', kind: 'text' })">
+        {{ data.quote || 'Afterglow' }}
+      </button>
+    </div>
+
+    <!-- 2×2 INS 电量圆环：无卡片底实时电量环 -->
+    <div v-else-if="type === 'ins-battery-ring'" class="ins-battery-ring">
+      <div class="ins-bat-wrap">
+        <svg class="ins-bat-svg" viewBox="0 0 44 44" aria-hidden="true">
+          <circle class="ins-bat-track" cx="22" cy="22" r="18" />
+          <circle
+            class="ins-bat-arc"
+            cx="22"
+            cy="22"
+            r="18"
+            :stroke-dasharray="ringCircumference"
+            :stroke-dashoffset="batteryDashOffset"
+          />
+        </svg>
+        <span class="ins-bat-pct">{{ batteryLevel }}<b>%</b></span>
+      </div>
+      <span class="ins-bat-label">{{ batteryCharging ? 'CHARGING' : 'BATTERY' }}</span>
+    </div>
+
+    <!-- 2×2 INS 英文短句：极简衬线引号与日期页脚 -->
+    <div v-else-if="type === 'ins-minimal-quote'" class="ins-minimal-quote">
+      <span class="ins-mq-mark" aria-hidden="true">“</span>
+      <button class="ins-mq-text" type="button" @click.stop="emit('custom-action', { key: 'quote', title: '修改短句', eyebrow: 'QUOTE', kind: 'text' })">
+        {{ data.quote || 'Less noise, more light.' }}
+      </button>
+      <span class="ins-mq-date">{{ monthEn }} {{ pad(day) }} · {{ weekEn }}</span>
+    </div>
+
+    <!-- 4×2 INS 歌词进度：封面、歌名、歌词与细进度条 -->
+    <div v-else-if="type === 'ins-lyric-bar'" class="ins-lyric-bar">
+      <button class="ins-hit ins-lyric-cover" type="button" aria-label="设置专辑封面" @click.stop="emit('custom-action', { key: 'photo', title: '设置专辑封面', eyebrow: 'ALBUM ART' })">
+        <img v-if="data.photo" :src="data.photo" alt="" draggable="false" />
+        <span v-else class="ins-photo-empty">♪</span>
+      </button>
+      <div class="ins-lyric-main">
+        <button class="ins-lyric-title" type="button" @click.stop="emit('custom-action', { key: 'title', title: '修改歌曲名', eyebrow: 'SONG', kind: 'text' })">
+          {{ data.title || 'Daydreaming' }}
+        </button>
+        <button class="ins-lyric-line" type="button" @click.stop="emit('custom-action', { key: 'quote', title: '修改歌词', eyebrow: 'LYRICS', kind: 'text' })">
+          {{ data.quote || '晚风轻轻吹过窗边，时间慢了下来。' }}
+        </button>
+        <div class="ins-lyric-foot">
+          <span>01:24</span>
+          <span class="ins-lyric-track"><i /></span>
+          <span>03:45</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- 4×2 INS 极简周历：透明月年顶栏与本周日期条 -->
+    <div v-else-if="type === 'ins-week-minimal'" class="ins-week-minimal">
+      <div class="ins-wm-head">
+        <span class="ins-eyebrow">{{ monthEn }} {{ now.getFullYear() }}</span>
+        <span class="ins-wm-time">{{ hh }}:{{ mm }}</span>
+      </div>
+      <div class="ins-wm-row">
+        <div v-for="(d, i) in week" :key="'wm' + i" class="ins-wm-day" :class="{ on: d.today }">
+          <span>{{ d.label }}</span>
+          <b>{{ d.date }}</b>
+        </div>
+      </div>
+    </div>
+
+    <!-- 4×2 INS 透明便签：无卡片底便签文本 -->
+    <div v-else-if="type === 'ins-note-pad'" class="ins-note-pad">
+      <div class="ins-np-head">
+        <span class="ins-eyebrow">MEMO</span>
+        <span class="ins-eyebrow">{{ pad(now.getMonth() + 1) }}.{{ pad(day) }}</span>
+      </div>
+      <span class="ins-np-rule" aria-hidden="true" />
+      <button class="ins-np-body" type="button" @click.stop="emit('custom-action', { key: 'quote', title: '编辑便签内容', eyebrow: 'MEMO', kind: 'text' })">
+        {{ data.quote || '买一束洋桔梗，傍晚去散步。' }}
+      </button>
+    </div>
+
+    <!-- 4×2 INS 时光进度：今日 / 本周 / 本年实时进度条 -->
+    <div v-else-if="type === 'ins-progress-year'" class="ins-progress-year">
+      <div v-for="item in timeProgress" :key="item.key" class="ins-py-row">
+        <span class="ins-py-label">{{ item.label }}</span>
+        <span class="ins-py-track"><i :style="{ width: `${item.pct}%` }" /></span>
+        <span class="ins-py-pct">{{ item.pct }}%</span>
+      </div>
+    </div>
+
+    <!-- 4×4 INS 四格相册：无底 2×2 拼贴相册与底部短句 -->
+    <div v-else-if="type === 'ins-grid-gallery'" class="ins-grid-gallery">
+      <div class="ins-gg-head">
+        <span class="ins-eyebrow">ARCHIVE</span>
+        <span class="ins-eyebrow">{{ pad(now.getMonth() + 1) }}.{{ pad(day) }}</span>
+      </div>
+      <div class="ins-gg-grid">
+        <button class="ins-hit ins-gg-cell" type="button" aria-label="更换第一张照片" @click.stop="emit('custom-action', { key: 'photo', title: '设置第一张照片', eyebrow: 'PHOTO' })">
+          <img v-if="data.photo" :src="data.photo" alt="" draggable="false" />
+          <span v-else class="ins-photo-empty">＋</span>
+        </button>
+        <button class="ins-hit ins-gg-cell" type="button" aria-label="更换第二张照片" @click.stop="emit('custom-action', { key: 'photo2', title: '设置第二张照片', eyebrow: 'PHOTO' })">
+          <img v-if="data.photo2" :src="data.photo2" alt="" draggable="false" />
+          <span v-else class="ins-photo-empty">＋</span>
+        </button>
+        <button class="ins-hit ins-gg-cell" type="button" aria-label="更换第三张照片" @click.stop="emit('custom-action', { key: 'photo3', title: '设置第三张照片', eyebrow: 'PHOTO' })">
+          <img v-if="data.photo3" :src="data.photo3" alt="" draggable="false" />
+          <span v-else class="ins-photo-empty">＋</span>
+        </button>
+        <button class="ins-hit ins-gg-cell" type="button" aria-label="更换第四张照片" @click.stop="emit('custom-action', { key: 'photo4', title: '设置第四张照片', eyebrow: 'PHOTO' })">
+          <img v-if="data.photo4" :src="data.photo4" alt="" draggable="false" />
+          <span v-else class="ins-photo-empty">＋</span>
+        </button>
+      </div>
+      <button class="ins-gg-cap" type="button" @click.stop="emit('custom-action', { key: 'quote', title: '修改相册配文', eyebrow: 'CAPTION', kind: 'text' })">
+        {{ data.quote || 'four frames of today.' }}
+      </button>
+    </div>
+
+    <!-- 4×4 INS 极简月历：无卡片底透明月历 -->
+    <div v-else-if="type === 'ins-calendar-clean'" class="ins-calendar-clean">
+      <div class="ins-cc-head">
+        <div class="ins-cc-left">
+          <span class="ins-cc-month">{{ pad(now.getMonth() + 1) }}</span>
+          <span class="ins-eyebrow">{{ monthEn }} {{ now.getFullYear() }}</span>
+        </div>
+        <button class="ins-cc-note" type="button" @click.stop="emit('custom-action', { key: 'quote', title: '修改月历短语', eyebrow: 'CALENDAR', kind: 'text' })">
+          {{ data.quote || 'slow days' }}
+        </button>
+      </div>
+      <div class="ins-cc-grid">
+        <span v-for="w in WEEK_EN" :key="'ccw' + w" class="ins-cc-w">{{ w[0] }}</span>
+        <span v-for="(c, i) in monthCells" :key="'ccd' + i" class="ins-cc-d" :class="{ on: c === day }">{{ c }}</span>
+      </div>
+    </div>
+
     <!-- 4×4 备忘 -->
     <div v-else-if="type === 'memo'" class="memo">
       <span class="eyebrow">TO DO LIST</span>
@@ -592,19 +835,20 @@ const coupleDays = computed(() => {
 </template>
 
 <style scoped>
-/* ===== 通用外观：白底、细边框、柔和阴影 ===== */
+/* ===== 通用外观：无白卡底、直接融入桌面壁纸 ===== */
 .widget {
   position: relative;
   width: 100%;
   height: 100%;
   border-radius: 22px;
-  background: #ffffff;
-  border: 1px solid #ececec;
-  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.05);
-  color: #2b2b2b;
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+  color: var(--desktop-couple-text, #2b2b2b);
+  text-shadow: var(--desktop-text-shadow, none);
   overflow: hidden;
   container-type: size;
-  transition: background 0.35s ease, border-color 0.3s ease, box-shadow 0.35s ease;
+  transition: color 0.25s ease, text-shadow 0.25s ease;
 }
 .widget > * {
   width: 100%;
@@ -612,114 +856,63 @@ const coupleDays = computed(() => {
 }
 
 /* 无卡片式组件：直接融入桌面壁纸 */
-.widget.is-flat{border:0;border-radius:0;background:transparent;box-shadow:none;overflow:visible;color:inherit}
+.widget.is-flat{border:0;border-radius:0;background:transparent;box-shadow:none;overflow:visible;color:var(--desktop-couple-text,inherit)}
 .widget.is-flat::before,.widget.is-flat::after{display:none}
 .widget.is-glass.is-flat{background:transparent;border:0;box-shadow:none;backdrop-filter:none;-webkit-backdrop-filter:none}
 .widget.is-glass.is-flat::before,.widget.is-glass.is-flat::after{display:none}
 
-/* ===== 液态玻璃质感（组件白色部分透出桌面壁纸） ===== */
+/* 去除所有小组件白色/玻璃卡片底，保留透明布局 */
 .widget.is-glass {
-  background: linear-gradient(135deg, rgba(246, 248, 247, 0.48) 0%, rgba(232, 238, 238, 0.28) 100%);
-  -webkit-backdrop-filter: blur(24px) saturate(145%);
-  backdrop-filter: blur(24px) saturate(145%);
-  border: 1px solid rgba(255, 255, 255, 0.42);
-  box-shadow: 0 10px 30px rgba(48, 58, 62, 0.07), inset 0 1px 1px rgba(255, 255, 255, 0.38);
+  background: transparent;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  border: 0;
+  box-shadow: none;
 }
 
-/* 液态玻璃顶端曲面流光反光层 */
-.widget.is-glass::before {
-  content: '';
-  position: absolute;
-  top: 0;
-  left: 0;
-  right: 0;
-  height: 48%;
-  background: linear-gradient(180deg, rgba(255, 255, 255, 0.24) 0%, rgba(255, 255, 255, 0.015) 100%);
-  border-bottom-left-radius: 28px;
-  border-bottom-right-radius: 28px;
-  pointer-events: none;
-  z-index: 2;
-}
-
-/* 液态斜切折射流线 */
+.widget.is-glass::before,
 .widget.is-glass::after {
-  content: '';
-  position: absolute;
-  top: -20%;
-  right: -20%;
-  width: 70%;
-  height: 140%;
-  background: linear-gradient(125deg, rgba(255, 255, 255, 0.25) 0%, rgba(255, 255, 255, 0) 60%);
-  transform: rotate(15deg);
-  pointer-events: none;
-  z-index: 2;
+  display: none;
 }
 
-/* 玻璃模式下各组件原本白底部分的通透化 */
-.widget.is-glass .tinted {
-  background: rgba(255, 255, 255, 0.22);
-  -webkit-backdrop-filter: blur(8px);
-  backdrop-filter: blur(8px);
-}
-.widget.is-glass .clock {
-  background: rgba(255, 255, 255, 0.35);
-  box-shadow: inset 0 2px 6px rgba(0, 0, 0, 0.04), 0 2px 10px rgba(255, 255, 255, 0.6);
-  -webkit-backdrop-filter: blur(12px);
-  backdrop-filter: blur(12px);
-}
+.widget.is-glass .tinted,
+.widget.is-glass .clock,
 .widget.is-glass .x-card,
 .widget.is-glass .ig-card,
 .widget.is-glass .memo,
 .widget.is-glass .route-card,
-.widget.is-glass .film-card {
-  background: transparent;
-}
-.widget.is-glass .x-avatar {
-  background: rgba(255, 255, 255, 0.55);
-  border: 1px solid rgba(255, 255, 255, 0.75);
-}
-.widget.is-glass .ig-photo-box {
-  background: rgba(255, 255, 255, 0.35);
-}
-.widget.is-glass .polaroid {
-  background: rgba(255, 255, 255, 0.42);
-  -webkit-backdrop-filter: blur(16px);
-  backdrop-filter: blur(16px);
-}
-.widget.is-glass .stamp-inner {
-  background: rgba(255, 255, 255, 0.45);
-  -webkit-backdrop-filter: blur(14px);
-  backdrop-filter: blur(14px);
-}
+.widget.is-glass .film-card,
+.widget.is-glass .polaroid,
+.widget.is-glass .stamp-inner,
 .widget.is-glass .pc-body {
-  background: rgba(255, 255, 255, 0.38);
-  -webkit-backdrop-filter: blur(18px);
-  backdrop-filter: blur(18px);
-  border-top: 1px solid rgba(255, 255, 255, 0.65);
+  background: transparent;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  box-shadow: none;
 }
 .widget.is-glass .memo li {
-  border-bottom-color: rgba(200, 200, 200, 0.35);
+  border-bottom-color: rgba(150, 150, 156, 0.3);
 }
 .widget.is-glass .bar {
-  background: rgba(200, 200, 200, 0.3);
+  background: rgba(150, 150, 156, 0.25);
 }
 
 .widget.is-glass .profile-card-clean .clean-gradient {
   background: linear-gradient(180deg, transparent 15%, rgba(30, 29, 32, .16) 48%, rgba(30, 29, 32, .68) 100%);
 }
-.widget.is-glass .clock-bold { color: #3f4145; }
+.widget.is-glass .clock-bold { color: var(--desktop-text-strong, #3f4145); }
 
 .tinted {
-  background: #f6f6f4;
+  background: transparent;
 }
 .eyebrow {
   font-size: 10px;
   letter-spacing: 0.18em;
-  color: #9a9a9a;
+  color: var(--desktop-text-muted, #9a9a9a);
 }
 .sub {
   font-size: 11px;
-  color: #a5a5a5;
+  color: var(--desktop-text-muted, #a5a5a5);
 }
 .big-num {
   font-size: 40cqh;
@@ -738,18 +931,18 @@ const coupleDays = computed(() => {
 .quote-mark {
   font-size: 28px;
   line-height: 0.6;
-  color: #c9c9c9;
+  color: var(--desktop-text-muted, #c9c9c9);
   font-family: Georgia, serif;
 }
 .quote-text {
   font-size: 14px;
   line-height: 1.5;
-  color: #3a3a3a;
+  color: var(--desktop-text, #3a3a3a);
 }
 .cloud {
   width: 38%;
   fill: none;
-  stroke: #8a8a8a;
+  stroke: var(--desktop-text-muted, #8a8a8a);
   stroke-width: 2;
 }
 .temp {
@@ -764,7 +957,7 @@ const coupleDays = computed(() => {
   height: 80%;
   margin: 10%;
   border-radius: 50%;
-  background: #f7f7f7;
+  background: transparent;
 }
 .tick {
   position: absolute;
@@ -777,7 +970,7 @@ const coupleDays = computed(() => {
   top: 0;
   width: 1.5px;
   height: 6%;
-  background: #c4c4c4;
+  background: var(--desktop-text-muted, #c4c4c4);
   transform: translateX(-50%);
 }
 .hand {
@@ -788,9 +981,9 @@ const coupleDays = computed(() => {
   transform-origin: 50% 100%;
   border-radius: 2px;
 }
-.hand.hour { width: 3px; height: 24%; margin-left: -1.5px; background: #2b2b2b; }
-.hand.min { width: 2px; height: 34%; background: #555; }
-.hand.sec { width: 1px; height: 38%; margin-left: -0.5px; background: #b5b5b5; }
+.hand.hour { width: 3px; height: 24%; margin-left: -1.5px; background: var(--desktop-text-strong, #2b2b2b); }
+.hand.min { width: 2px; height: 34%; background: var(--desktop-text, #555); }
+.hand.sec { width: 1px; height: 38%; margin-left: -0.5px; background: var(--desktop-text-muted, #b5b5b5); }
 .pin {
   position: absolute;
   left: 50%;
@@ -798,18 +991,19 @@ const coupleDays = computed(() => {
   width: 6px;
   height: 6px;
   border-radius: 50%;
-  background: #2b2b2b;
+  background: var(--desktop-text-strong, #2b2b2b);
   transform: translate(-50%, -50%);
 }
 
 /* 4×2 粗体数字时钟（无卡片式） */
-.clock-bold{display:flex;align-items:center;justify-content:center;gap:1.4%;font-size:62cqh;font-weight:500;letter-spacing:-.085em;color:#3f4145;font-variant-numeric:tabular-nums;line-height:1}
-.clock-bold i{font-style:normal;color:#3f4145;transform:translateY(-3%)}
+.clock-bold{display:flex;align-items:center;justify-content:center;gap:1.4%;font-family:"Outfit","SF Pro Rounded",-apple-system,BlinkMacSystemFont,sans-serif;font-size:62cqh;font-weight:500;letter-spacing:-.05em;color:var(--desktop-text-strong,#3f4145);text-shadow:var(--desktop-text-shadow,none);font-variant-numeric:tabular-nums;line-height:1}
+.clock-bold i{font-style:normal;color:var(--desktop-text-strong,#3f4145);transform:translateY(-3%)}
 
-/* 4×2 日期加粗体时钟：日期在上，时间用粗体大字号 */
-.clock-date{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2%;width:100%;height:100%;color:#3f4145;font-variant-numeric:tabular-nums}
-.clock-date-line{font-size:9cqh;font-weight:600;letter-spacing:.12em;color:#8a8d93}
-.clock-date-time{font-size:52cqh;font-weight:700;letter-spacing:-.04em;line-height:1}
+/* 4×2 日期时钟：上方日期，下方大号几何时间 */
+.clock-date{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4%;width:100%;height:100%;font-family:"Outfit","SF Pro Display",-apple-system,BlinkMacSystemFont,sans-serif;color:var(--desktop-text-strong,#3f4145);text-shadow:var(--desktop-text-shadow,none);font-variant-numeric:tabular-nums}
+.clock-date-line{font-size:9.5cqh;font-weight:500;letter-spacing:.2em;color:var(--desktop-text-muted,#8a8d93)}
+.clock-date-time{display:inline-flex;align-items:center;font-size:50cqh;font-weight:500;letter-spacing:-.02em;line-height:.95}
+.clock-date-time i{font-style:normal;opacity:.68;margin:0 .02em;transform:translateY(-.06em)}
 
 /* 4×2 时间横幅 */
 .time-wide {
@@ -825,7 +1019,7 @@ const coupleDays = computed(() => {
 }
 .time i {
   font-style: normal;
-  color: #c4c4c4;
+  color: var(--desktop-text-muted, #c4c4c4);
 }
 .time-side {
   display: flex;
@@ -891,14 +1085,14 @@ const coupleDays = computed(() => {
 .bar {
   height: 2px;
   margin-top: 6px;
-  background: #ececec;
+  background: rgba(150, 150, 156, 0.25);
   border-radius: 2px;
 }
 .bar span {
   display: block;
   width: 40%;
   height: 100%;
-  background: #2b2b2b;
+  background: var(--desktop-text-strong, #2b2b2b);
   border-radius: 2px;
 }
 .controls {
@@ -911,7 +1105,7 @@ const coupleDays = computed(() => {
   width: 18px;
   height: 18px;
   fill: none;
-  stroke: #2b2b2b;
+  stroke: var(--desktop-text-strong, #2b2b2b);
   stroke-width: 1.6;
   stroke-linecap: round;
   stroke-linejoin: round;
@@ -928,12 +1122,12 @@ const coupleDays = computed(() => {
 .dday small {
   font-size: 12px;
   margin-left: 6px;
-  color: #9a9a9a;
+  color: var(--desktop-text-muted, #9a9a9a);
   letter-spacing: 0.1em;
 }
 
 /* 2×2 双人纪念日：融入壁纸的无卡片布局 */
-.couple-day{display:flex;flex-direction:column;align-items:center;justify-content:space-between;padding:9% 5%;background:transparent;color:inherit}
+.couple-day{display:flex;flex-direction:column;align-items:center;justify-content:space-between;padding:9% 5%;background:transparent;color:var(--desktop-couple-text,inherit);text-shadow:var(--desktop-text-shadow,none)}
 .couple-count{font-size:clamp(9px,9cqh,14px);letter-spacing:.04em;color:inherit;white-space:nowrap}
 .couple-count b{font-size:1.5em;font-weight:600;margin:0 2px;font-variant-numeric:tabular-nums}
 .couple-people{width:100%;flex:1;min-height:0;display:flex;align-items:center;justify-content:space-between;position:relative}
@@ -964,16 +1158,17 @@ const coupleDays = computed(() => {
   padding: 6px 0;
   border-radius: 12px;
   font-size: 10px;
-  color: #a5a5a5;
+  color: var(--desktop-text-muted, #a5a5a5);
 }
 .week-day b {
   font-size: 15px;
   font-weight: 400;
-  color: #2b2b2b;
+  color: var(--desktop-text-strong, #2b2b2b);
 }
 .week-day.on {
   background: #2b2b2b;
   color: #bdbdbd;
+  text-shadow: none;
 }
 .week-day.on b {
   color: #fff;
@@ -1006,18 +1201,19 @@ const coupleDays = computed(() => {
 }
 .cal-w {
   font-size: 10px;
-  color: #b5b5b5;
+  color: var(--desktop-text-muted, #b5b5b5);
 }
 .cal-d {
   justify-self: center;
   width: 24px;
   line-height: 24px;
   border-radius: 50%;
-  color: #3a3a3a;
+  color: var(--desktop-text, #3a3a3a);
 }
 .cal-d.on {
   background: #2b2b2b;
   color: #fff;
+  text-shadow: none;
 }
 
 /* 4×4 拍立得 */
@@ -1025,7 +1221,7 @@ const coupleDays = computed(() => {
   display: flex;
   flex-direction: column;
   padding: 7% 7% 0;
-  background: #fafafa;
+  background: transparent;
 }
 .photo {
   flex: 1;
@@ -1054,7 +1250,7 @@ const coupleDays = computed(() => {
   padding: 5% 0;
   text-align: center;
   font-size: 13px;
-  color: #7a7a7a;
+  color: var(--desktop-text-muted, #7a7a7a);
   font-family: 'Segoe Print', 'Comic Sans MS', cursive;
 }
 
@@ -1078,22 +1274,22 @@ const coupleDays = computed(() => {
   gap: 10px;
   font-size: 14px;
   padding-bottom: 8px;
-  border-bottom: 1px dashed #ececec;
+  border-bottom: 1px dashed rgba(150, 150, 156, 0.3);
 }
 .memo li::before {
   content: '';
   width: 12px;
   height: 12px;
-  border: 1.5px solid #bdbdbd;
+  border: 1.5px solid var(--desktop-text-muted, #bdbdbd);
   border-radius: 4px;
 }
 .memo li.done {
-  color: #b5b5b5;
+  color: var(--desktop-text-muted, #b5b5b5);
   text-decoration: line-through;
 }
 .memo li.done::before {
-  background: #2b2b2b;
-  border-color: #2b2b2b;
+  background: var(--desktop-text-strong, #2b2b2b);
+  border-color: var(--desktop-text-strong, #2b2b2b);
 }
 
 /* ===== 2×2 X 主页 ===== */
@@ -1102,7 +1298,7 @@ const coupleDays = computed(() => {
   flex-direction: column;
   justify-content: space-between;
   padding: 12%;
-  background: #ffffff;
+  background: transparent;
   cursor: pointer;
 }
 .x-top {
@@ -1133,7 +1329,7 @@ const coupleDays = computed(() => {
 .x-logo {
   width: 16px;
   height: 16px;
-  color: #1a1a1c;
+  color: var(--desktop-text-strong, #1a1a1c);
 }
 .x-meta {
   display: flex;
@@ -1143,27 +1339,27 @@ const coupleDays = computed(() => {
 .x-name {
   font-size: 13px;
   font-weight: 600;
-  color: #1e1e20;
+  color: var(--desktop-text-strong, #1e1e20);
   line-height: 1.2;
 }
 .x-handle {
   font-size: 10px;
-  color: #9a9a9f;
+  color: var(--desktop-text-muted, #9a9a9f);
 }
 .x-tweet {
   font-size: 11px;
   line-height: 1.4;
-  color: #404044;
+  color: var(--desktop-text, #404044);
 }
 .x-bottom {
   display: flex;
   align-items: center;
   gap: 5px;
   font-size: 10px;
-  color: #9a9a9f;
+  color: var(--desktop-text-muted, #9a9a9f);
 }
 .x-bottom b {
-  color: #2b2b2b;
+  color: var(--desktop-text-strong, #2b2b2b);
 }
 
 /* ===== 2×2 IG 快照 ===== */
@@ -1172,7 +1368,7 @@ const coupleDays = computed(() => {
   flex-direction: column;
   justify-content: space-between;
   padding: 8% 8% 10%;
-  background: #ffffff;
+  background: transparent;
   cursor: pointer;
 }
 .ig-top {
@@ -1209,12 +1405,12 @@ const coupleDays = computed(() => {
 .ig-user {
   font-size: 11px;
   font-weight: 600;
-  color: #222226;
+  color: var(--desktop-text-strong, #222226);
 }
 .ig-dots {
   margin-left: auto;
   font-size: 9px;
-  color: #a0a0a5;
+  color: var(--desktop-text-muted, #a0a0a5);
   letter-spacing: 1px;
 }
 .ig-photo-box {
@@ -1257,16 +1453,16 @@ const coupleDays = computed(() => {
 }
 .ig-likes {
   font-size: 10px;
-  color: #666;
+  color: var(--desktop-text-muted, #666);
 }
 .ig-likes b {
-  color: #222;
+  color: var(--desktop-text-strong, #222);
 }
 
 /* ===== 2×2 韩系邮票 ===== */
 .stamp-card {
   padding: 7%;
-  background: #ffffff;
+  background: transparent;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -1275,14 +1471,14 @@ const coupleDays = computed(() => {
 .stamp-inner {
   width: 100%;
   height: 100%;
-  border: 1.5px dashed #cfcfd3;
+  border: 1.5px dashed rgba(150, 150, 158, 0.55);
   border-radius: 10px;
   padding: 8%;
   position: relative;
   display: flex;
   flex-direction: column;
-  background: #fafaf8;
-  box-shadow: inset 0 0 10px rgba(0, 0, 0, 0.02);
+  background: transparent;
+  box-shadow: none;
 }
 .stamp-pic {
   flex: 1;
@@ -1311,7 +1507,7 @@ const coupleDays = computed(() => {
   right: 12%;
   font-size: 11px;
   font-weight: 700;
-  color: #4b4b4e;
+  color: var(--desktop-text-strong, #4b4b4e);
   letter-spacing: 0.04em;
 }
 .stamp-mark {
@@ -1320,7 +1516,7 @@ const coupleDays = computed(() => {
   right: 10%;
   transform: rotate(-10deg);
   text-align: right;
-  color: rgba(120, 120, 130, 0.7);
+  color: var(--desktop-text-muted, rgba(120, 120, 130, 0.7));
   pointer-events: none;
 }
 .stamp-mark span {
@@ -1343,7 +1539,7 @@ const coupleDays = computed(() => {
   flex-direction: column;
   justify-content: space-between;
   padding: 6% 8%;
-  background: #ffffff;
+  background: transparent;
 }
 .route-header {
   display: flex;
@@ -1357,6 +1553,7 @@ const coupleDays = computed(() => {
   background: #dcfce7;
   padding: 2px 7px;
   border-radius: 999px;
+  text-shadow: none;
 }
 .route-track {
   display: flex;
@@ -1376,17 +1573,17 @@ const coupleDays = computed(() => {
   font-weight: 700;
   letter-spacing: 0.05em;
   line-height: 1;
-  color: #1e1e22;
+  color: var(--desktop-text-strong, #1e1e22);
 }
 .route-city {
   font-size: 10px;
-  color: #8c8c92;
+  color: var(--desktop-text-muted, #8c8c92);
   margin-top: 2px;
 }
 .route-time {
   font-size: 11px;
   font-weight: 500;
-  color: #4a4a4e;
+  color: var(--desktop-text, #4a4a4e);
   margin-top: 1px;
 }
 .route-line-wrap {
@@ -1400,12 +1597,12 @@ const coupleDays = computed(() => {
 .route-info-tag {
   font-size: 9px;
   font-weight: 500;
-  color: #888;
+  color: var(--desktop-text-muted, #888);
 }
 .route-dash-line {
   width: 100%;
   height: 2px;
-  border-top: 1.5px dashed #c8c8ce;
+  border-top: 1.5px dashed rgba(150, 150, 158, 0.55);
   position: relative;
   display: flex;
   justify-content: center;
@@ -1415,24 +1612,24 @@ const coupleDays = computed(() => {
   position: absolute;
   top: -8px;
   font-size: 13px;
-  color: #1e1e22;
+  color: var(--desktop-text-strong, #1e1e22);
   transform: rotate(90deg);
 }
 .route-dist {
   font-size: 9px;
-  color: #a8a8ae;
+  color: var(--desktop-text-muted, #a8a8ae);
   letter-spacing: 0.05em;
 }
 .route-footer {
   display: flex;
   justify-content: space-between;
   font-size: 10px;
-  color: #8c8c92;
-  border-top: 1px solid #f2f2f4;
+  color: var(--desktop-text-muted, #8c8c92);
+  border-top: 1px solid rgba(150, 150, 158, 0.24);
   padding-top: 6px;
 }
 .route-footer b {
-  color: #222;
+  color: var(--desktop-text-strong, #222);
   margin-left: 2px;
 }
 
@@ -1521,21 +1718,21 @@ const coupleDays = computed(() => {
   margin-top: 4px;
 }
 
-/* 4×4 无文字主页大卡片：白色干净基底，底部保留轻盈磨砂层 */
-.profile-card-clean{position:relative;width:100%;height:100%;overflow:hidden;isolation:isolate;border-radius:20px!important;background:#fff;cursor:default}
+/* 4×4 无文字主页大卡片：去掉白色卡片底，保留封面与圆形头像 */
+.profile-card-clean{position:relative;width:100%;height:100%;overflow:hidden;isolation:isolate;border-radius:20px!important;background:transparent;cursor:default}
 .profile-card-clean .clean-cover,.profile-card-clean .clean-glass-panel{border-radius:inherit}
-.clean-cover{position:absolute;inset:0 0 43%;overflow:hidden;cursor:pointer;background:#fff}
+.clean-cover{position:absolute;inset:0 0 43%;overflow:hidden;cursor:pointer;background:transparent}
 .clean-cover>img,.clean-cover-default{display:block;width:100%;height:100%;object-fit:cover}
-.clean-cover-default{background:linear-gradient(145deg,#fff 0%,#fdfdfd 52%,#f7f7f7 100%)}
-.clean-glass-panel{position:absolute;inset:53% 0 0;background:linear-gradient(180deg,rgba(255,255,255,.2) 0%,rgba(255,255,255,.82) 38%,#fff 100%);border-top:1px solid rgba(255,255,255,.82);backdrop-filter:blur(20px) saturate(145%);-webkit-backdrop-filter:blur(20px) saturate(145%);pointer-events:none}
+.clean-cover-default{background:rgba(150,150,158,.12)}
+.clean-glass-panel{position:absolute;inset:53% 0 0;background:transparent;border-top:0;backdrop-filter:none;-webkit-backdrop-filter:none;pointer-events:none}
 .clean-avatar{position:absolute;left:50%;top:53%;width:27%;aspect-ratio:1;transform:translate(-50%,-50%);display:grid;place-items:center;overflow:hidden;border:3px solid rgba(255,255,255,.92);border-radius:50%;background:rgba(255,255,255,.78);color:#8f8b83;backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);box-shadow:0 8px 24px rgba(45,40,34,.12);cursor:pointer}
 .clean-avatar img{width:100%;height:100%;object-fit:cover}
 .clean-avatar svg{width:48%;fill:currentColor}
 @media(prefers-reduced-motion:reduce){.widget.is-flat .disc,.widget.is-flat .disc-wave i{animation:none}}
 
-/* 主页个人卡片：尺寸全部由组件自身布局决定，不依赖容器查询单位 */
-.profile-card{display:grid;grid-template-rows:48% 1fr auto;width:100%;height:100%;overflow:hidden;background:#fff;color:#242424}
-.pc-cover{position:relative;display:block;width:100%;height:100%;overflow:hidden;padding:0;border:0;border-radius:0;background:#e9edf1;text-align:left;cursor:pointer}
+/* 主页个人卡片：去掉白色卡片底 */
+.profile-card{display:grid;grid-template-rows:48% 1fr auto;width:100%;height:100%;overflow:hidden;background:transparent;color:inherit}
+.pc-cover{position:relative;display:block;width:100%;height:100%;overflow:hidden;padding:0;border:0;border-radius:16px;background:rgba(150,150,158,.12);text-align:left;cursor:pointer}
 .pc-cover>img{display:block;width:100%;height:100%;object-fit:cover}
 .pc-cover-default{position:absolute;inset:0;display:flex;align-items:flex-start;justify-content:space-between;padding:clamp(14px,5%,24px);background:linear-gradient(140deg,#e7edf3 0%,#ccd5df 52%,#aab5c3 100%);color:#fff}
 .pc-cover-default span,.pc-cover-default b{padding:5px 9px;border-radius:20px;background:#47556940;font-size:clamp(8px,2.2vw,11px);font-weight:600;letter-spacing:.09em}
@@ -1548,18 +1745,18 @@ const coupleDays = computed(() => {
 .pc-avatar svg{width:52%;fill:currentColor}
 .pc-identity{display:flex;min-width:0;flex:1;flex-direction:column;align-items:flex-start;gap:6px}
 .pc-name,.pc-quote{max-width:100%;padding:0;border:0;background:transparent;text-align:left;cursor:pointer}
-.pc-name{overflow:hidden;color:#202124;font-size:clamp(14px,4vw,19px);font-weight:650;text-overflow:ellipsis;white-space:nowrap}
-.pc-name span{font-size:.72em;color:#64748b}
-.pc-quote{display:-webkit-box;overflow:hidden;color:#85878c;font-size:clamp(10px,2.8vw,13px);font-style:italic;line-height:1.45;-webkit-box-orient:vertical;-webkit-line-clamp:2}
-.pc-stats-row{display:grid;grid-template-columns:1fr 1px 1fr 1px 1fr;align-items:center;min-height:58px;margin:0 8% clamp(14px,5%,24px);padding-top:10px;border-top:1px solid #2424240d}
-.pc-stats-row>i{width:1px;height:24px;background:#24242412}
+.pc-name{overflow:hidden;color:var(--desktop-text-strong,#202124);font-size:clamp(14px,4vw,19px);font-weight:650;text-overflow:ellipsis;white-space:nowrap}
+.pc-name span{font-size:.72em;color:var(--desktop-text-muted,#64748b)}
+.pc-quote{display:-webkit-box;overflow:hidden;color:var(--desktop-text-muted,#85878c);font-size:clamp(10px,2.8vw,13px);font-style:italic;line-height:1.45;-webkit-box-orient:vertical;-webkit-line-clamp:2}
+.pc-stats-row{display:grid;grid-template-columns:1fr 1px 1fr 1px 1fr;align-items:center;min-height:58px;margin:0 8% clamp(14px,5%,24px);padding-top:10px;border-top:1px solid rgba(150,150,158,.22)}
+.pc-stats-row>i{width:1px;height:24px;background:rgba(150,150,158,.24)}
 .pc-stat{display:flex;min-width:0;flex-direction:column;align-items:center;gap:4px;padding:4px;border:0;background:transparent;color:inherit;cursor:pointer}
 .pc-stat b{max-width:100%;overflow:hidden;font-size:clamp(12px,3.5vw,16px);font-weight:650;text-overflow:ellipsis;white-space:nowrap}
-.pc-stat span{color:#9a9ca1;font-size:clamp(8px,2.2vw,10px);letter-spacing:.11em}
+.pc-stat span{color:var(--desktop-text-muted,#9a9ca1);font-size:clamp(8px,2.2vw,10px);letter-spacing:.11em}
 .pc-profile button:focus-visible,.pc-stat:focus-visible,.pc-cover:focus-visible{outline:2px solid #78869a;outline-offset:-3px}
 
-/* ===== INS 风格照片小组件（图片可替换，白底细字） ===== */
-.ins-photo-clock,.ins-quote-photo,.ins-status-card,.ins-dual-photo{display:flex;align-items:center;justify-content:center;background:#fff;color:#2b2b2b}
+/* ===== INS 风格照片小组件（去掉白色卡片底） ===== */
+.ins-photo-clock,.ins-quote-photo,.ins-status-card,.ins-dual-photo{display:flex;align-items:center;justify-content:center;background:transparent;color:inherit}
 .ins-photo-hit,.ins-quote-photo-hit,.ins-status-avatar,.ins-dual-hit{display:grid;place-items:center;overflow:hidden;padding:0;border:0;background:#f1f1f2;cursor:pointer}
 .ins-photo-hit img,.ins-quote-photo-hit img,.ins-status-avatar img,.ins-dual-hit img{width:100%;height:100%;object-fit:cover;pointer-events:none}
 .ins-photo-empty{color:#b5b5b8;font-size:clamp(12px,3.5vw,18px);font-weight:300}
@@ -1573,56 +1770,56 @@ const coupleDays = computed(() => {
 .ins-quote-photo{gap:4%;padding:7%;box-sizing:border-box}
 .ins-quote-photo-hit{flex:0 0 42%;height:100%;border-radius:16px}
 .ins-quote-photo-text{display:flex;flex:1;min-width:0;flex-direction:column;gap:6px;align-items:flex-start}
-.ins-eyebrow{color:#9a9ca1;font-size:clamp(8px,2.2vw,10px);letter-spacing:.14em}
-.ins-quote-photo-text p{margin:0;display:-webkit-box;overflow:hidden;color:#2b2b2b;font-size:clamp(12px,3.6vw,16px);line-height:1.45;-webkit-box-orient:vertical;-webkit-line-clamp:3}
-.ins-quote-edit{margin-top:auto;padding:0;border:0;background:none;color:#9a9ca1;font-size:clamp(9px,2.6vw,11px);cursor:pointer}
+.ins-eyebrow{color:var(--desktop-text-muted,#9a9ca1);font-size:clamp(8px,2.2vw,10px);letter-spacing:.14em}
+.ins-quote-photo-text p{margin:0;display:-webkit-box;overflow:hidden;color:var(--desktop-text-strong,#2b2b2b);font-size:clamp(12px,3.6vw,16px);line-height:1.45;-webkit-box-orient:vertical;-webkit-line-clamp:3}
+.ins-quote-edit{margin-top:auto;padding:0;border:0;background:none;color:var(--desktop-text-muted,#9a9ca1);font-size:clamp(9px,2.6vw,11px);cursor:pointer}
 
 /* 2×2 状态卡 */
 .ins-status-card{flex-direction:column;gap:6%;padding:9%;box-sizing:border-box}
 .ins-status-avatar{width:42%;aspect-ratio:1;border-radius:50%}
-.ins-status-text{margin:0;max-width:100%;overflow:hidden;color:#4a4a4e;font-size:clamp(9px,2.8vw,12px);font-style:italic;text-align:center;text-overflow:ellipsis;white-space:nowrap}
-.ins-status-bar{width:100%;padding:5px 10px;border-radius:999px;background:#f3f3f4;color:#b0b0b4;font-size:clamp(8px,2.4vw,10px);box-sizing:border-box}
+.ins-status-text{margin:0;max-width:100%;overflow:hidden;color:var(--desktop-text,#4a4a4e);font-size:clamp(9px,2.8vw,12px);font-style:italic;text-align:center;text-overflow:ellipsis;white-space:nowrap}
+.ins-status-bar{width:100%;padding:5px 10px;border-radius:999px;background:rgba(150,150,158,.18);color:var(--desktop-text-muted,#8e8e93);font-size:clamp(8px,2.4vw,10px);box-sizing:border-box}
 
 /* 4×2 双照片 */
 .ins-dual-photo{position:relative;gap:4%;padding:7%;box-sizing:border-box}
 .ins-dual-hit{flex:1;height:100%;border-radius:16px}
-.ins-dual-time{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:34%;aspect-ratio:1;display:grid;place-items:center;border-radius:50%;background:#fff;color:#2b2b2b;font-size:clamp(10px,3vw,14px);font-weight:500;box-shadow:0 2px 10px rgba(0,0,0,.12);pointer-events:none}
+.ins-dual-time{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:34%;aspect-ratio:1;display:grid;place-items:center;border-radius:50%;background:rgba(255,255,255,.9);color:#2b2b2b;text-shadow:none;font-size:clamp(10px,3vw,14px);font-weight:500;box-shadow:0 2px 10px rgba(0,0,0,.12);pointer-events:none}
 
-/* ===== 第二批 INS 组件（10 个）：白底，图片可替换 ===== */
+/* ===== 第二批 INS 组件（10 个）：去掉白色卡片底 ===== */
 .ins-hit{display:grid;place-items:center;overflow:hidden;padding:0;border:0;border-radius:14px;background:#f1f1f2;cursor:pointer}
 .ins-hit img{width:100%;height:100%;object-fit:cover;pointer-events:none}
-.ins-weather-clear,.ins-qr-pay,.ins-avatar-circle,.ins-inbox-tip,.ins-daily-copy,.ins-film-clock,.ins-bw-date,.ins-story-note,.ins-memory-album,.ins-dashboard{position:relative;box-sizing:border-box;padding:8%;overflow:hidden;background:#fff;color:#2b2b2b}
+.ins-weather-clear,.ins-qr-pay,.ins-avatar-circle,.ins-inbox-tip,.ins-daily-copy,.ins-film-clock,.ins-bw-date,.ins-story-note,.ins-memory-album,.ins-dashboard{position:relative;box-sizing:border-box;padding:8%;overflow:hidden;background:transparent;color:inherit}
 
 /* 2×2 透明天气 */
 .ins-weather-clear{display:flex;flex-direction:column;justify-content:space-between}
-.ins-weather-temp{align-self:flex-start;padding:0;border:0;background:none;color:#2b2b2b;font:inherit;font-size:clamp(28px,12vw,48px);font-weight:200;line-height:1;cursor:pointer}
-.ins-weather-row{display:flex;justify-content:space-between;color:#6b6b70;font-size:clamp(9px,2.8vw,12px)}
+.ins-weather-temp{align-self:flex-start;padding:0;border:0;background:none;color:var(--desktop-text-strong,#2b2b2b);font:inherit;font-size:clamp(28px,12vw,48px);font-weight:200;line-height:1;cursor:pointer}
+.ins-weather-row{display:flex;justify-content:space-between;color:var(--desktop-text-muted,#6b6b70);font-size:clamp(9px,2.8vw,12px)}
 
 /* 2×2 扫码付款 */
 .ins-qr-pay{display:grid;grid-template-columns:1fr 1fr;place-items:center;gap:8%}
-.ins-qr-pay svg{width:42%;height:42%;fill:none;stroke:#2b2b2b;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}
+.ins-qr-pay svg{width:42%;height:42%;fill:none;stroke:var(--desktop-text-strong,#2b2b2b);stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}
 
 /* 2×2 圆形头像 */
 .ins-avatar-circle{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10%}
-.ins-avatar-ring{width:62%;aspect-ratio:1;padding:0;border:3px solid #fff;border-radius:50%;background:#f1f1f2;box-shadow:0 0 0 1.5px #2b2b2b;overflow:hidden;display:grid;place-items:center;cursor:pointer}
+.ins-avatar-ring{width:62%;aspect-ratio:1;padding:0;border:3px solid rgba(255,255,255,.92);border-radius:50%;background:#f1f1f2;box-shadow:0 0 0 1.5px rgba(150,150,158,.45);overflow:hidden;display:grid;place-items:center;cursor:pointer}
 .ins-avatar-ring img{width:100%;height:100%;object-fit:cover;pointer-events:none}
-.ins-avatar-tag{color:#6b6b70;font-size:clamp(9px,2.6vw,11px);letter-spacing:.04em}
+.ins-avatar-tag{color:var(--desktop-text-muted,#6b6b70);font-size:clamp(9px,2.6vw,11px);letter-spacing:.04em}
 
 /* 2×2 信息接收 */
-.ins-inbox-tip{display:flex;align-items:center;justify-content:center;background-color:#fff;background-image:radial-gradient(#cfcfd3 1.2px, transparent 1.2px);background-size:10px 10px}
-.ins-inbox-card{display:flex;flex-direction:column;gap:6px;width:100%;padding:10% 9%;box-sizing:border-box;border-radius:14px;background:#fff;box-shadow:0 2px 8px rgba(0,0,0,.08)}
-.ins-inbox-title{color:#9a9ca1;font-size:clamp(9px,2.6vw,11px);letter-spacing:.1em}
-.ins-inbox-text{padding:0;border:0;background:none;color:#2b2b2b;font:inherit;font-size:clamp(10px,3vw,13px);line-height:1.5;text-align:left;cursor:pointer}
-.ins-inbox-btns{display:flex;justify-content:flex-end;gap:6px;color:#6b6b70;font-size:clamp(9px,2.6vw,11px)}
-.ins-inbox-btns span{padding:3px 8px;border-radius:999px;background:#f3f3f4}
+.ins-inbox-tip{display:flex;align-items:center;justify-content:center;background:transparent;background-image:none}
+.ins-inbox-card{display:flex;flex-direction:column;gap:6px;width:100%;padding:8% 4%;box-sizing:border-box;border-radius:14px;background:transparent;box-shadow:none}
+.ins-inbox-title{color:var(--desktop-text-muted,#9a9ca1);font-size:clamp(9px,2.6vw,11px);letter-spacing:.1em}
+.ins-inbox-text{padding:0;border:0;background:none;color:var(--desktop-text-strong,#2b2b2b);font:inherit;font-size:clamp(10px,3vw,13px);line-height:1.5;text-align:left;cursor:pointer}
+.ins-inbox-btns{display:flex;justify-content:flex-end;gap:6px;color:var(--desktop-text-muted,#6b6b70);font-size:clamp(9px,2.6vw,11px)}
+.ins-inbox-btns span{padding:3px 8px;border-radius:999px;background:rgba(150,150,158,.18)}
 
 /* 4×2 每日文案 */
 .ins-daily-copy{display:flex;flex-direction:column;justify-content:space-between}
-.ins-daily-text{padding:0;border:0;background:none;color:#2b2b2b;font:inherit;font-size:clamp(14px,4.4vw,20px);font-weight:500;line-height:1.4;text-align:left;cursor:pointer;display:-webkit-box;overflow:hidden;-webkit-box-orient:vertical;-webkit-line-clamp:3}
-.ins-daily-time{align-self:flex-end;color:#9a9ca1;font-size:clamp(9px,2.6vw,11px)}
+.ins-daily-text{padding:0;border:0;background:none;color:var(--desktop-text-strong,#2b2b2b);font:inherit;font-size:clamp(14px,4.4vw,20px);font-weight:500;line-height:1.4;text-align:left;cursor:pointer;display:-webkit-box;overflow:hidden;-webkit-box-orient:vertical;-webkit-line-clamp:3}
+.ins-daily-time{align-self:flex-end;color:var(--desktop-text-muted,#9a9ca1);font-size:clamp(9px,2.6vw,11px)}
 
 /* 4×2 氛围时间：整张背景照片 */
-.ins-film-clock{padding:0;background:#1d1d1f}
+.ins-film-clock{padding:0;background:#1d1d1f;border-radius:20px}
 .ins-film-hit{position:absolute;inset:0;width:100%;height:100%;padding:0;border:0;border-radius:0;background:#1d1d1f;display:grid;place-items:center;cursor:pointer}
 .ins-film-hit img{width:100%;height:100%;object-fit:cover;pointer-events:none}
 .ins-film-time{position:absolute;left:7%;bottom:9%;color:#fff;font-size:clamp(20px,7vw,34px);font-weight:300;letter-spacing:.04em;text-shadow:0 1px 6px rgba(0,0,0,.35);pointer-events:none}
@@ -1636,32 +1833,119 @@ const coupleDays = computed(() => {
 
 /* 4×4 照片文案 */
 .ins-story-note{display:flex;flex-direction:column;gap:5%}
-.ins-story-title{color:#6b6b70;font-size:clamp(9px,2.6vw,11px);letter-spacing:.14em;text-align:center}
+.ins-story-title{color:var(--desktop-text-muted,#6b6b70);font-size:clamp(9px,2.6vw,11px);letter-spacing:.14em;text-align:center}
 .ins-story-row{display:grid;grid-template-columns:repeat(3,1fr);gap:4%;flex:1;min-height:0}
 .ins-story-row .ins-hit{height:100%;border-radius:10px}
-.ins-story-text{padding:6px 4%;border:0;border-radius:10px;background:#f5f5f6;color:#4a4a4e;font:inherit;font-size:clamp(9px,2.8vw,12px);line-height:1.5;text-align:center;cursor:pointer}
-.ins-story-bar{display:flex;justify-content:space-between;padding:6px 10px;border-radius:999px;background:#1d1d1f;color:#fff;font-size:clamp(8px,2.4vw,10px)}
+.ins-story-text{padding:6px 4%;border:0;border-radius:10px;background:transparent;color:var(--desktop-text,#4a4a4e);font:inherit;font-size:clamp(9px,2.8vw,12px);line-height:1.5;text-align:center;cursor:pointer}
+.ins-story-bar{display:flex;justify-content:space-between;padding:6px 10px;border-radius:999px;background:#1d1d1f;color:#fff;text-shadow:none;font-size:clamp(8px,2.4vw,10px)}
 
 /* 4×4 回忆相册 */
 .ins-memory-album{display:flex;flex-direction:column;gap:6%}
-.ins-memory-head{display:flex;justify-content:space-between;color:#6b6b70;font-size:clamp(9px,2.6vw,11px);letter-spacing:.08em}
+.ins-memory-head{display:flex;justify-content:space-between;color:var(--desktop-text-muted,#6b6b70);font-size:clamp(9px,2.6vw,11px);letter-spacing:.08em}
 .ins-memory-stack{position:relative;flex:1;min-height:0}
 .ins-memory-card{position:absolute;width:44%;aspect-ratio:3/4;border-radius:8px;box-shadow:0 4px 12px rgba(0,0,0,.12)}
 .ins-memory-card.c1{left:4%;top:6%;transform:rotate(-5deg)}
 .ins-memory-card.c2{left:28%;top:0;transform:rotate(2deg);z-index:2}
 .ins-memory-card.c3{left:52%;top:8%;transform:rotate(6deg)}
-.ins-memory-cap{padding:0;border:0;background:none;color:#6b6b70;font:inherit;font-size:clamp(9px,2.8vw,12px);text-align:center;cursor:pointer}
+.ins-memory-cap{padding:0;border:0;background:none;color:var(--desktop-text-muted,#6b6b70);font:inherit;font-size:clamp(9px,2.8vw,12px);text-align:center;cursor:pointer}
 
 /* 4×4 功能面板 */
 .ins-dashboard{display:flex;flex-direction:column;gap:6%}
 .ins-dash-top{display:flex;justify-content:space-between;align-items:baseline}
 .ins-dash-time{font-size:clamp(20px,7vw,32px);font-weight:300}
-.ins-dash-date{color:#9a9ca1;font-size:clamp(9px,2.6vw,11px);letter-spacing:.06em}
+.ins-dash-date{color:var(--desktop-text-muted,#9a9ca1);font-size:clamp(9px,2.6vw,11px);letter-spacing:.06em}
 .ins-dash-cover{flex:1;min-height:0;border-radius:14px}
 .ins-dash-cover img{border-radius:14px}
-.ins-dash-row{display:flex;align-items:center;gap:8px;color:#6b6b70;font-size:clamp(9px,2.8vw,12px)}
-.ins-dash-bar{position:relative;flex:1;height:4px;border-radius:999px;background:#ececee;overflow:hidden}
-.ins-dash-bar::after{content:'';position:absolute;left:0;top:0;bottom:0;width:38%;border-radius:inherit;background:#2b2b2b}
+.ins-dash-row{display:flex;align-items:center;gap:8px;color:var(--desktop-text-muted,#6b6b70);font-size:clamp(9px,2.8vw,12px)}
+.ins-dash-bar{position:relative;flex:1;height:4px;border-radius:999px;background:rgba(150,150,158,.24);overflow:hidden}
+.ins-dash-bar::after{content:'';position:absolute;left:0;top:0;bottom:0;width:38%;border-radius:inherit;background:var(--desktop-text-strong,#2b2b2b)}
+
+/* ===== 第三批 INS 组件（10 个）：全部无卡片底，融入桌面壁纸 ===== */
+.ins-countdown,.ins-vinyl-mini,.ins-battery-ring,.ins-minimal-quote,.ins-lyric-bar,.ins-week-minimal,.ins-note-pad,.ins-progress-year,.ins-grid-gallery,.ins-calendar-clean{position:relative;box-sizing:border-box;width:100%;height:100%;background:transparent;border:0;box-shadow:none;color:inherit}
+
+/* 2×2 INS 倒数日 */
+.ins-countdown{display:flex;flex-direction:column;justify-content:space-between;padding:12%}
+.ins-cd-title,.ins-cd-date{padding:0;border:0;background:none;text-align:left;cursor:pointer;font:inherit}
+.ins-cd-title{color:var(--desktop-text-muted,#8e9096);font-size:clamp(10px,10cqh,13px);letter-spacing:.12em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ins-cd-num{font-family:"Outfit","SF Pro Display",-apple-system,BlinkMacSystemFont,sans-serif;font-size:clamp(24px,32cqh,44px);font-weight:500;letter-spacing:-.03em;line-height:1;color:var(--desktop-text-strong,#2b2b2b);font-variant-numeric:tabular-nums}
+.ins-cd-date{color:var(--desktop-text-muted,#9a9ca1);font-size:clamp(9px,8.5cqh,12px);letter-spacing:.1em;font-variant-numeric:tabular-nums}
+
+/* 2×2 INS 迷你黑胶 */
+.ins-vinyl-mini{display:flex;flex-direction:column;align-items:center;justify-content:space-between;padding:8% 6% 7%}
+.ins-vinyl-disc{position:relative;width:72%;aspect-ratio:1;padding:0;border:0;border-radius:50%;display:grid;place-items:center;background:repeating-radial-gradient(circle at 50% 50%,#3e4043 0 1px,#222325 1px 2.2px,#484a4d 2.2px 3px);box-shadow:0 6px 16px rgba(0,0,0,.22),inset 0 0 0 1px rgba(255,255,255,.22);cursor:pointer;animation:spin 14s linear infinite}
+.ins-vinyl-core{width:46%;height:46%;border-radius:50%;overflow:hidden;display:grid;place-items:center;background:radial-gradient(circle,#f4f4f2 0%,#d1d3d4 75%,#acafb2 100%);box-shadow:0 0 0 2px rgba(255,255,255,.7)}
+.ins-vinyl-core img{width:100%;height:100%;object-fit:cover;pointer-events:none}
+.ins-vinyl-core i{width:16%;height:16%;border-radius:50%;background:#7c7e82}
+.ins-vinyl-song{max-width:100%;padding:0;border:0;background:none;color:var(--desktop-text-strong,#2b2b2b);font:inherit;font-size:clamp(9px,9cqh,12px);letter-spacing:.04em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;cursor:pointer}
+@media(prefers-reduced-motion:reduce){.ins-vinyl-disc{animation:none}}
+
+/* 2×2 INS 电量圆环 */
+.ins-battery-ring{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8%;padding:10%}
+.ins-bat-wrap{position:relative;width:64%;aspect-ratio:1;display:grid;place-items:center}
+.ins-bat-svg{width:100%;height:100%;transform:rotate(-90deg)}
+.ins-bat-track{fill:none;stroke:rgba(150,150,158,.24);stroke-width:2.8}
+.ins-bat-arc{fill:none;stroke:var(--desktop-text-strong,#2b2b2b);stroke-width:2.8;stroke-linecap:round;transition:stroke-dashoffset .4s ease}
+.ins-bat-pct{position:absolute;font-family:"Outfit",-apple-system,BlinkMacSystemFont,sans-serif;font-size:clamp(14px,16cqh,22px);font-weight:500;color:var(--desktop-text-strong,#2b2b2b);font-variant-numeric:tabular-nums}
+.ins-bat-pct b{font-size:.58em;font-weight:400;opacity:.72;margin-left:1px}
+.ins-bat-label{font-size:clamp(8px,8cqh,11px);letter-spacing:.18em;color:var(--desktop-text-muted,#9a9ca1)}
+
+/* 2×2 INS 英文短句 */
+.ins-minimal-quote{display:flex;flex-direction:column;justify-content:space-between;padding:12%}
+.ins-mq-mark{font-family:Georgia,serif;font-size:clamp(20px,22cqh,32px);line-height:.6;color:var(--desktop-text-muted,#a5a5aa)}
+.ins-mq-text{padding:0;border:0;background:none;text-align:left;color:var(--desktop-text-strong,#2b2b2b);font-family:Georgia,"Times New Roman",serif;font-style:italic;font-size:clamp(11px,11cqh,16px);line-height:1.4;display:-webkit-box;overflow:hidden;-webkit-box-orient:vertical;-webkit-line-clamp:3;cursor:pointer}
+.ins-mq-date{font-size:clamp(8px,7.5cqh,10px);letter-spacing:.14em;color:var(--desktop-text-muted,#9a9ca1)}
+
+/* 4×2 INS 歌词进度 */
+.ins-lyric-bar{display:flex;align-items:center;gap:6%;padding:8% 6%}
+.ins-lyric-cover{flex:none;height:100%;aspect-ratio:1;border-radius:14px;background:rgba(150,150,158,.16)}
+.ins-lyric-main{flex:1;min-width:0;height:100%;display:flex;flex-direction:column;justify-content:space-between;padding:2% 0}
+.ins-lyric-title,.ins-lyric-line{padding:0;border:0;background:none;text-align:left;font:inherit;cursor:pointer}
+.ins-lyric-title{color:var(--desktop-text-strong,#2b2b2b);font-size:clamp(12px,14cqh,16px);font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ins-lyric-line{color:var(--desktop-text,#505056);font-size:clamp(10px,10.5cqh,13px);line-height:1.35;display:-webkit-box;overflow:hidden;-webkit-box-orient:vertical;-webkit-line-clamp:2}
+.ins-lyric-foot{display:flex;align-items:center;gap:8px;color:var(--desktop-text-muted,#9a9ca1);font-size:clamp(8px,8cqh,10px);font-variant-numeric:tabular-nums}
+.ins-lyric-track{position:relative;flex:1;height:2px;border-radius:999px;background:rgba(150,150,158,.28);overflow:hidden}
+.ins-lyric-track i{position:absolute;left:0;top:0;bottom:0;width:38%;border-radius:inherit;background:var(--desktop-text-strong,#2b2b2b)}
+
+/* 4×2 INS 极简周历 */
+.ins-week-minimal{display:flex;flex-direction:column;justify-content:space-between;padding:8% 6%}
+.ins-wm-head{display:flex;align-items:baseline;justify-content:space-between}
+.ins-wm-time{font-family:"Outfit",-apple-system,BlinkMacSystemFont,sans-serif;font-size:clamp(12px,14cqh,18px);font-weight:500;color:var(--desktop-text-strong,#2b2b2b);font-variant-numeric:tabular-nums}
+.ins-wm-row{display:grid;grid-template-columns:repeat(7,1fr);gap:2%}
+.ins-wm-day{display:flex;flex-direction:column;align-items:center;gap:5px;padding:4px 0;color:var(--desktop-text-muted,#9a9ca1);font-size:clamp(8px,8cqh,10px)}
+.ins-wm-day b{width:24px;height:24px;display:grid;place-items:center;border-radius:50%;font-size:clamp(11px,12cqh,15px);font-weight:500;color:var(--desktop-text-strong,#2b2b2b);font-variant-numeric:tabular-nums}
+.ins-wm-day.on b{background:rgba(150,150,158,.24);border:1.5px solid var(--desktop-text-strong,#2b2b2b)}
+
+/* 4×2 INS 透明便签 */
+.ins-note-pad{display:flex;flex-direction:column;justify-content:space-between;padding:8% 7%}
+.ins-np-head{display:flex;align-items:center;justify-content:space-between}
+.ins-np-rule{width:100%;height:1px;background:rgba(150,150,158,.28)}
+.ins-np-body{flex:1;display:flex;align-items:center;padding:0;border:0;background:none;text-align:left;color:var(--desktop-text-strong,#2b2b2b);font:inherit;font-size:clamp(12px,13cqh,16px);line-height:1.5;cursor:pointer;overflow:hidden}
+
+/* 4×2 INS 时光进度 */
+.ins-progress-year{display:flex;flex-direction:column;justify-content:space-between;padding:10% 7%}
+.ins-py-row{display:grid;grid-template-columns:46px 1fr 34px;align-items:center;gap:10px}
+.ins-py-label{font-size:clamp(8px,8cqh,10px);letter-spacing:.14em;color:var(--desktop-text-muted,#9a9ca1)}
+.ins-py-track{position:relative;height:3px;border-radius:999px;background:rgba(150,150,158,.24);overflow:hidden}
+.ins-py-track i{position:absolute;left:0;top:0;bottom:0;border-radius:inherit;background:var(--desktop-text-strong,#2b2b2b)}
+.ins-py-pct{text-align:right;font-family:"Outfit",-apple-system,BlinkMacSystemFont,sans-serif;font-size:clamp(10px,10cqh,12px);font-weight:500;color:var(--desktop-text-strong,#2b2b2b);font-variant-numeric:tabular-nums}
+
+/* 4×4 INS 四格相册 */
+.ins-grid-gallery{display:flex;flex-direction:column;gap:5%;padding:7%}
+.ins-gg-head{display:flex;align-items:center;justify-content:space-between}
+.ins-gg-grid{flex:1;min-height:0;display:grid;grid-template-columns:1fr 1fr;grid-template-rows:1fr 1fr;gap:4%}
+.ins-gg-cell{width:100%;height:100%;border-radius:12px;background:rgba(150,150,158,.15)}
+.ins-gg-cap{padding:0;border:0;background:none;text-align:center;color:var(--desktop-text-muted,#7a7a80);font:inherit;font-size:clamp(10px,4.2cqh,12px);letter-spacing:.04em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;cursor:pointer}
+
+/* 4×4 INS 极简月历 */
+.ins-calendar-clean{display:flex;flex-direction:column;gap:5%;padding:7%}
+.ins-cc-head{display:flex;align-items:baseline;justify-content:space-between;gap:8px}
+.ins-cc-left{display:flex;align-items:baseline;gap:8px}
+.ins-cc-month{font-family:"Outfit",-apple-system,BlinkMacSystemFont,sans-serif;font-size:clamp(22px,14cqh,38px);font-weight:300;line-height:1;color:var(--desktop-text-strong,#2b2b2b);font-variant-numeric:tabular-nums}
+.ins-cc-note{padding:0;border:0;background:none;color:var(--desktop-text-muted,#8e9096);font:inherit;font-style:italic;font-size:clamp(10px,4cqh,12px);cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ins-cc-grid{flex:1;min-height:0;display:grid;grid-template-columns:repeat(7,1fr);align-content:space-between;text-align:center;font-size:clamp(10px,4.2cqh,13px);font-variant-numeric:tabular-nums}
+.ins-cc-w{font-size:clamp(8px,3.4cqh,10px);color:var(--desktop-text-muted,#9a9ca1)}
+.ins-cc-d{justify-self:center;width:24px;height:24px;display:grid;place-items:center;border-radius:50%;color:var(--desktop-text,#3a3a3e)}
+.ins-cc-d.on{background:rgba(150,150,158,.24);border:1.5px solid var(--desktop-text-strong,#2b2b2b);color:var(--desktop-text-strong,#2b2b2b);font-weight:600}
 
 </style>
 
