@@ -261,7 +261,17 @@ function pickIconStyle(id) {
   draft.value.iconStyle = id
 }
 function pickDesktopTextMode(id) {
+  applyDesktopTextMode(id)
+}
+function applyDesktopTextMode(id) {
   draft.value.desktopTextMode = id
+  theme.desktopTextMode = id
+  applyTheme({
+    ...draft.value,
+    desktopTextMode: id,
+    customIcons: { ...customIconDraft.value }
+  })
+  showToast(`已应用${id === 'night' ? '夜间白色' : '日间深色'}文字`)
 }
 
 const fileInput = ref(null)
@@ -326,26 +336,24 @@ function showToast(text) {
 
 <template>
   <div class="beautify">
-    <header class="top">
-      <button class="back" aria-label="返回" @click="emit('close')">
-        <svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7" /></svg>
+    <div class="capsule-nav-bar">
+      <button class="back-pill-btn" type="button" aria-label="返回桌面" @click="emit('close')">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 19l-7-7 7-7" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" /></svg>
       </button>
-      <h1>美化</h1>
-      <span class="spacer" />
-    </header>
-
-    <nav class="tabs" role="tablist">
-      <button
-        v-for="t in tabs"
-        :key="t.key"
-        role="tab"
-        :aria-selected="activeTab === t.key"
-        :class="{ on: activeTab === t.key }"
-        @click="activeTab = t.key"
-      >
-        {{ t.label }}
-      </button>
-    </nav>
+      <nav class="tabs" role="tablist" aria-label="页面切换">
+        <button
+          v-for="t in tabs"
+          :key="t.key"
+          type="button"
+          role="tab"
+          :aria-selected="activeTab === t.key"
+          :class="{ on: activeTab === t.key }"
+          @click="activeTab = t.key"
+        >
+          {{ t.label }}
+        </button>
+      </nav>
+    </div>
 
     <!-- 桌面小组件分区 -->
     <section v-if="activeTab === 'widgets'" class="section">
@@ -385,30 +393,7 @@ function showToast(text) {
     </section>
 
     <!-- 壁纸与图标分区 -->
-    <section v-if="activeTab === 'themes'" class="section">
-      <!-- 更换预览图 -->
-      <div class="mock-wrap">
-        <div class="mock" :style="previewStyle" aria-label="桌面预览">
-          <div class="mock-status">
-            <span>{{ previewTime }}</span>
-            <span class="mock-bars"><i /><i /><i /></span>
-          </div>
-          <div class="mock-grid">
-            <AppIcon
-              v-for="app in previewApps"
-              :key="app.id"
-              :app="app"
-              frosted
-              :custom-icon-override="customIconDraft[app.id] || null"
-            />
-          </div>
-          <div class="mock-dock">
-            <AppIcon v-for="app in previewDock" :key="app.id" :app="app" frosted :custom-icon-override="customIconDraft[app.id] || null" />
-          </div>
-        </div>
-        <span class="mock-label">桌面效果预览（与桌面一致）</span>
-      </div>
-
+    <section v-if="activeTab === 'themes'" class="section theme-section">
       <div class="group">
         <h2>壁纸</h2>
         <div class="swatches">
@@ -440,46 +425,55 @@ function showToast(text) {
 
       <div class="group">
         <h2>桌面文本颜色</h2>
-        <p class="icon-help">切换桌面应用名称与透明组件的文字颜色；夜间为白色，日间为原有深色</p>
-        <div class="text-color-options" role="radiogroup" aria-label="桌面文本颜色">
-          <button
+        <p class="icon-help">切换桌面应用名称与透明组件的文字颜色</p>
+        <div class="text-color-options" aria-label="桌面文本颜色">
+          <div
             v-for="m in DESKTOP_TEXT_MODES"
             :key="m.id"
-            type="button"
-            role="radio"
-            :aria-checked="draft.desktopTextMode === m.id"
             class="text-color-option"
-            :class="{ on: draft.desktopTextMode === m.id }"
-            @click="pickDesktopTextMode(m.id)"
+            @click="applyDesktopTextMode(m.id)"
           >
             <span class="text-color-badge" :class="`is-${m.id}`">Aa</span>
-            <span class="text-color-copy">
+            <div class="text-color-copy">
               <strong>{{ m.name }}</strong>
               <small>{{ m.desc }}</small>
-            </span>
-          </button>
+            </div>
+            <button
+              type="button"
+              class="text-color-switch"
+              :class="{ on: theme.desktopTextMode === m.id }"
+              role="switch"
+              :aria-checked="theme.desktopTextMode === m.id"
+              :aria-label="theme.desktopTextMode === m.id ? `${m.name}文本已开启` : `开启${m.name}文本`"
+              @click.stop="applyDesktopTextMode(m.id)"
+            >
+              <span class="text-color-switch-thumb" />
+            </button>
+          </div>
         </div>
       </div>
 
       <div class="group">
         <h2>应用图标</h2>
-        <p class="icon-help">为美化、聊天、人物、设置分别选择相册图片或图片链接</p>
+        <p class="icon-help">为美化、聊天、人物、设置分别选择自定义图标</p>
         <div class="app-icon-grid">
           <button v-for="app in appIconTargets" :key="app.id" class="app-icon-option" @click="openIconDialog(app)">
             <span class="app-icon-preview" :style="appIconPreviewStyle(app.id)">
               <component :is="app.icon" v-if="app.icon && !customIconDraft[app.id]" />
               <SolidAppIcon v-else-if="!customIconDraft[app.id]" :name="app.id" />
             </span>
-            <span>{{ app.name }}</span>
+            <span class="app-icon-name">{{ app.name }}</span>
             <small>点击更换</small>
           </button>
         </div>
       </div>
 
-      <button class="apply" :disabled="isApplied" @click="onApply">
-        {{ isApplied ? '当前使用中' : '应用到桌面' }}
-      </button>
-      <button class="reset-desktop" type="button" @click="onResetDesktop">重置桌面</button>
+      <div class="theme-footer-btns">
+        <button class="apply" :disabled="isApplied" @click="onApply">
+          {{ isApplied ? '当前使用中' : '应用到桌面' }}
+        </button>
+        <button class="reset-desktop" type="button" @click="onResetDesktop">重置桌面</button>
+      </div>
     </section>
 
     <!-- 字体设置分区 -->
@@ -505,11 +499,6 @@ function showToast(text) {
             <option v-for="font in theme.fonts" :key="font.id" :value="font.id">{{ font.name }}</option>
           </select>
         </label>
-        <div class="chat-style-preview bubble-font-preview" :style="chatBubblePreviewStyle">
-          <span class="preview-bubble">这是对方发送的气泡字体预览。</span>
-          <span class="preview-bubble mine">这是我发送的气泡字体预览。</span>
-          <small>当前气泡字体：{{ fontName(theme.fontAssignments.chatBubble || theme.fontAssignments.chat) }}</small>
-        </div>
       </div>
       <div class="group">
         <h2>字体预览</h2>
@@ -519,16 +508,8 @@ function showToast(text) {
         <h2>聊天界面美化</h2>
         <p class="font-help">覆盖聊天顶栏、气泡、输入区、转账与文字图等元素。CSS 参考模板可复制或下载。</p>
         <div class="beautify-actions"><button type="button" @click="openCssEditor">编辑自定义 CSS</button></div>
-        <div class="beautify-actions selector-actions"><button type="button" @click="copySelectors">复制完整选择器</button><button type="button" @click="downloadSelectors">下载 CSS 模板</button></div>
-        <div class="chat-style-preview" :style="chatPreviewStyle"><span class="preview-bubble">你好，今天也要保持好心情。</span><span class="preview-bubble mine">当然！</span><small>聊天界面预览 · {{ theme.chatBeautifyCss ? '已配置样式' : '默认样式' }}</small></div>
+        <div class="beautify-actions selector-actions"><button type="button" @click="copySelectors">复制完整选择器</button><button type="button" @click="downloadSelectors">下载 CSS模板</button></div>
         <button v-if="theme.chatBeautifyCss" class="manage-css" type="button" @click="clearBeautifyCss">移除当前聊天美化</button>
-      </div>
-      <div class="group">
-        <h2>HTML 组件模板</h2>
-        <p class="font-help">可编辑受限的消息片段模板。仅允许 div、span、p、strong、em、small、br 标签；禁止脚本、事件属性和外链。</p>
-        <textarea class="html-template-input" v-model="htmlTemplate" aria-label="HTML 组件模板" @input="validateChatHtml"></textarea>
-        <p v-if="htmlTemplateError" class="html-error" role="alert">{{ htmlTemplateError }}</p>
-        <div class="html-preview" v-if="!htmlTemplateError"><strong>模板预览</strong><code>{{ htmlTemplate.replaceAll('&#123;&#123; message &#125;&#125;', '这是一条预览消息') }}</code></div>
       </div>
         <div class="group">
       <h2>字体管理</h2>
@@ -541,7 +522,15 @@ function showToast(text) {
 
     <div v-if="fontDialogOpen" class="css-editor-mask" @click.self="fontDialogOpen = false">
       <section class="css-editor" role="dialog" aria-modal="true" aria-label="聊天界面 CSS 编辑器">
-        <header><div><small>CHAT CUSTOMIZATION</small><h2>聊天界面 CSS</h2></div><button type="button" aria-label="关闭" @click="fontDialogOpen = false">×</button></header>
+        <header>
+          <h2>聊天界面 CSS</h2>
+          <button type="button" class="css-close-btn" aria-label="关闭" @click="fontDialogOpen = false">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+              <line x1="18" y1="6" x2="6" y2="18"></line>
+              <line x1="6" y1="6" x2="18" y2="18"></line>
+            </svg>
+          </button>
+        </header>
         <p>请使用 .chat-app 作为选择器前缀，样式仅用于聊天界面。</p>
         <textarea v-model="fontDraft" spellcheck="false" aria-label="自定义聊天 CSS" placeholder=".chat-app {\n  font-family: sans-serif;\n}"></textarea>
         <footer><button type="button" @click="fontDialogOpen = false">取消</button><button type="button" @click="saveBeautifyCss">保存并应用</button></footer>
@@ -550,12 +539,27 @@ function showToast(text) {
 
     <div v-if="iconDialog" class="icon-dialog-mask" @click.self="iconDialog = null">
       <section class="icon-dialog" role="dialog" aria-modal="true" :aria-label="`更换${iconDialog.name}图标`">
-        <header><div><small>APP ICON</small><h2>更换{{ iconDialog.name }}图标</h2></div><button aria-label="关闭" @click="iconDialog = null">×</button></header>
-        <button class="album-pick" @click="iconFileInput?.click()">从手机相册选择图片</button>
+        <header>
+          <h2>更换{{ iconDialog.name }}图标</h2>
+          <button type="button" class="icon-close-btn" aria-label="关闭" @click="iconDialog = null">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+              <line x1="18" y1="6" x2="6" y2="18"></line>
+              <line x1="6" y1="6" x2="18" y2="18"></line>
+            </svg>
+          </button>
+        </header>
+        <button type="button" class="album-pick" @click="iconFileInput?.click()">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="3" y="3" width="18" height="18" rx="3" ry="3"></rect>
+            <circle cx="8.5" cy="8.5" r="1.5"></circle>
+            <polyline points="21 15 16 10 5 21"></polyline>
+          </svg>
+          <span>从手机相册选择图片</span>
+        </button>
         <input ref="iconFileInput" type="file" accept="image/*" hidden @change="onIconFile" />
-        <div class="url-row"><input v-model="iconUrl" type="url" inputmode="url" placeholder="https://example.com/icon.jpg" /><button @click="saveIconUrl">使用链接</button></div>
+        <div class="url-row"><input v-model="iconUrl" type="url" inputmode="url" placeholder="https://example.com/icon.jpg" /><button type="button" @click="saveIconUrl">使用链接</button></div>
         <p v-if="iconError" class="icon-error" role="alert">{{ iconError }}</p>
-        <footer><button class="clear-icon" @click="clearIcon">恢复默认图标</button><button @click="iconDialog = null">取消</button></footer>
+        <footer><button type="button" class="clear-icon" @click="clearIcon">恢复默认</button><button type="button" class="cancel-btn" @click="iconDialog = null">取消</button></footer>
       </section>
     </div>
     <transition name="fade">
@@ -590,75 +594,88 @@ function showToast(text) {
   z-index: 10;
   display: flex;
   flex-direction: column;
-  background: #ffffff;
+  background: transparent;
   color: var(--ios-label);
   padding-top: env(safe-area-inset-top);
   font-size: 15px;
 }
 
-.top {
+.capsule-nav-bar {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  padding: 10px 16px 8px;
-  background: rgba(255, 255, 255, 0.86);
-  -webkit-backdrop-filter: saturate(180%) blur(20px);
-  backdrop-filter: saturate(180%) blur(20px);
-  border-bottom: 0.5px solid var(--ios-separator);
+  gap: 10px;
+  padding: 12px 16px 8px;
+  background: transparent;
+  flex: none;
 }
-.top h1 {
-  font-size: 17px;
-  font-weight: 600;
-  color: var(--ios-label);
-}
-.back,
-.spacer {
+
+.back-pill-btn {
   width: 36px;
   height: 36px;
-}
-.back {
+  flex: none;
   border: none;
-  background: transparent;
   border-radius: 50%;
+  background: rgba(238, 239, 241, 0.92);
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+  color: var(--ios-label, #1c1c1e);
   display: grid;
   place-items: center;
+  box-shadow: none;
   cursor: pointer;
+  transition: opacity 0.15s ease;
+  -webkit-tap-highlight-color: transparent;
 }
-.back:active {
-  background: var(--ios-fill);
+
+.back-pill-btn:active {
+  opacity: 0.65;
 }
-.back svg {
-  width: 22px;
-  fill: none;
-  stroke: var(--ios-green);
-  stroke-width: 2.4;
-  stroke-linecap: round;
-  stroke-linejoin: round;
+
+.back-pill-btn svg {
+  width: 18px;
+  height: 18px;
 }
 
 .tabs {
+  flex: 1;
+  min-width: 0;
   display: flex;
-  gap: 4px;
-  padding: 10px 16px;
-  background: #ffffff;
+  align-items: center;
+  gap: 2px;
+  padding: 3px;
+  border: none;
+  border-radius: 999px;
+  background: rgba(238, 239, 241, 0.92);
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+  box-shadow: none;
 }
+
 .tabs button {
   flex: 1;
+  min-width: 0;
+  height: 32px;
+  padding: 0 6px;
   border: none;
-  border-radius: 9px;
-  background: var(--ios-fill);
-  padding: 7px 0;
+  border-radius: 999px;
+  background: transparent;
+  box-shadow: none;
+  color: var(--ios-secondary, #8e8e93);
+  font: inherit;
   font-size: 13px;
   font-weight: 500;
-  color: var(--ios-label);
   cursor: pointer;
   transition: background 0.2s ease, color 0.2s ease;
+  -webkit-tap-highlight-color: transparent;
+  white-space: nowrap;
 }
+
 .tabs button.on {
-  background: #ffffff;
-  color: var(--ios-green);
-  font-weight: 600;
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.12);
+  background: transparent !important;
+  color: var(--ios-label, #1c1c1e);
+  font-weight: 700;
+  border: none;
+  box-shadow: none;
 }
 
 .section {
@@ -666,46 +683,48 @@ function showToast(text) {
   overflow-y: auto;
   padding: 14px 16px 40px;
   background: #ffffff;
+  border-radius: 20px 20px 0 0;
 }
 
 .page-setting {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 14px;
-  padding: 14px 16px;
-  margin: 0 0 20px;
-  border-radius: 20px;
-  background: var(--ios-fill);
+  gap: 10px;
+  padding: 0 2px 10px;
+  margin: 0 0 12px;
+  border-radius: 0;
+  background: transparent;
+  border-bottom: none;
 }
 .page-setting h2 {
-  margin: 0 0 4px;
-  font-size: 15px;
+  margin: 0 0 2px;
+  font-size: 13px;
   font-weight: 600;
   color: var(--ios-label);
 }
 .page-setting p {
   margin: 0;
   color: var(--ios-secondary);
-  font-size: 12px;
-  line-height: 1.5;
+  font-size: 11px;
+  line-height: 1.4;
 }
 .page-count-control {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 6px;
   white-space: nowrap;
 }
 .page-count-control button {
-  width: 30px;
-  height: 30px;
+  width: 24px;
+  height: 24px;
   border: 0;
   border-radius: 50%;
-  color: var(--ios-green);
-  background: #ffffff;
-  font-size: 18px;
+  color: var(--ios-label);
+  background: #eeeff1;
+  font-size: 14px;
   line-height: 1;
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08);
+  box-shadow: none;
   cursor: pointer;
 }
 .page-count-control button:disabled {
@@ -713,48 +732,51 @@ function showToast(text) {
   cursor: default;
 }
 .page-count-control strong {
-  min-width: 34px;
+  min-width: 24px;
   text-align: center;
-  font-size: 16px;
+  font-size: 13px;
   font-weight: 600;
   font-variant-numeric: tabular-nums;
 }
 .page-count-control small {
   color: var(--ios-secondary);
-  font-size: 12px;
+  font-size: 10px;
   font-weight: 400;
 }
 
 .sizes {
   display: flex;
-  gap: 8px;
-  margin-bottom: 18px;
+  gap: 6px;
+  margin-bottom: 12px;
 }
 .sizes button {
   border: 0;
-  background: var(--ios-fill);
-  color: var(--ios-label);
-  padding: 7px 14px;
+  background: #eeeff1;
+  color: var(--ios-secondary);
+  padding: 4px 10px;
   border-radius: 999px;
-  font-size: 13px;
+  font-size: 11px;
+  font-weight: 500;
   cursor: pointer;
   transition: background 0.2s ease, color 0.2s ease;
 }
 .sizes button small {
-  font-size: 11px;
+  font-size: 10px;
   color: var(--ios-secondary);
+  opacity: 0.8;
 }
 .sizes button.on {
-  background: var(--ios-green);
+  background: var(--ios-label, #1c1c1e);
   color: #ffffff;
+  font-weight: 600;
 }
 .sizes button.on small {
-  color: rgba(255, 255, 255, 0.82);
+  color: rgba(255, 255, 255, 0.85);
 }
 
 .list {
   display: grid;
-  gap: 22px 16px;
+  gap: 12px 10px;
 }
 .list.size-2x2 {
   grid-template-columns: 1fr 1fr;
@@ -762,29 +784,36 @@ function showToast(text) {
 .item {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 6px;
 }
 .preview {
   width: 100%;
-  border-radius: 22px;
-  background: var(--ios-fill);
-  padding: 10px;
+  border-radius: 16px;
+  background: transparent;
+  padding: 0;
+  box-shadow: none;
+  overflow: hidden;
 }
 .meta {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 0 4px;
-  font-size: 14px;
+  padding: 0 2px;
+  font-size: 11px;
+  color: var(--ios-label);
+}
+.meta span {
+  font-size: 11px;
+  font-weight: 500;
   color: var(--ios-label);
 }
 .add {
   border: 0;
-  background: var(--ios-green);
-  color: #ffffff;
-  font-size: 13px;
+  background: #eeeff1;
+  color: var(--ios-label);
+  font-size: 11px;
   font-weight: 600;
-  padding: 6px 16px;
+  padding: 3px 10px;
   border-radius: 999px;
   cursor: pointer;
   transition: opacity 0.15s ease;
@@ -793,156 +822,39 @@ function showToast(text) {
   opacity: 0.7;
 }
 
-.mock-wrap {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 10px;
-  margin-bottom: 26px;
+.theme-section {
+  padding-top: 4px;
 }
-.mock {
-  --icon: 34px;
-  width: 168px;
-  aspect-ratio: 9 / 19.5;
-  border-radius: 34px;
-  border: 5px solid #ffffff;
-  outline: 0.5px solid var(--ios-separator);
-  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.08);
-  padding: 10px 12px;
-  display: flex;
-  flex-direction: column;
-  background: var(--ios-fill);
-  transition: background 0.35s ease;
-}
-.mock-status {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  font-size: 9px;
-  font-weight: 600;
-  color: var(--desktop-text-strong, var(--ios-label));
-  padding: 0 4px 14px;
-  transition: color 0.25s ease;
-}
-.mock-bars {
-  display: flex;
-  gap: 2px;
-  align-items: flex-end;
-}
-.mock-bars i {
-  width: 3px;
-  background: var(--desktop-text-strong, var(--ios-label));
-  border-radius: 1px;
-  transition: background 0.25s ease;
-}
-.mock-bars i:nth-child(1) { height: 4px; }
-.mock-bars i:nth-child(2) { height: 6px; }
-.mock-bars i:nth-child(3) { height: 8px; }
-.mock-widget-preview {
-  width: 100%;
-  aspect-ratio: 2 / 2;
-  margin-bottom: 8px;
-}
-.mock-widget-preview :deep(.widget) {
-  border-radius: 18px;
-}
-.mock-grid {
-  display: grid;
-  grid-template-columns: repeat(4, 1fr);
-  gap: 12px 0;
-  justify-items: center;
-}
-.mock-dock {
-  margin-top: auto;
-  display: grid;
-  grid-template-columns: repeat(4, 1fr);
-  justify-items: center;
-  padding: 7px 0;
-  border-radius: 20px;
-  background: rgba(255, 255, 255, 0.6);
-  -webkit-backdrop-filter: blur(12px);
-  backdrop-filter: blur(12px);
-}
-.mock-icon {
-  position: relative;
-  width: var(--icon);
-  height: var(--icon);
-  border-radius: 24%;
-  overflow: hidden;
-  display: grid;
-  place-items: center;
-  background: var(--icon-bg);
-  color: var(--icon-fg);
-  box-shadow: var(--icon-shadow);
-  transition: background 0.3s ease, color 0.3s ease;
-}
-.mock-icon.is-glass {
-  background: var(--glass-icon-bg, linear-gradient(135deg, rgba(255, 255, 255, 0.68) 0%, rgba(255, 255, 255, 0.24) 100%));
-  -webkit-backdrop-filter: blur(12px) saturate(190%) brightness(106%);
-  backdrop-filter: blur(12px) saturate(190%) brightness(106%);
-  border: 1px solid var(--glass-border, rgba(255, 255, 255, 0.82));
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.06), inset 0 1px 1.5px rgba(255, 255, 255, 0.9);
-  --icon-art-bg: transparent;
-}
-.mock-icon.is-glass::before {
-  content: '';
-  position: absolute;
-  top: 1px;
-  left: 2px;
-  right: 2px;
-  height: 46%;
-  border-radius: inherit;
-  border-bottom-left-radius: 40% 60%;
-  border-bottom-right-radius: 40% 60%;
-  background: linear-gradient(180deg, var(--glass-sheen, rgba(255, 255, 255, 0.75)) 0%, rgba(255, 255, 255, 0.05) 100%);
-  pointer-events: none;
-}
-.mock-icon svg {
-  width: 52%;
-  fill: none;
-  stroke: currentColor;
-  stroke-width: 1.6;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-}
-.mock-icon :deep(svg[viewBox='0 0 100 100']) {
-  width: 100%;
-  height: 100%;
-}
-.mock-label {
-  font-size: 12px;
-  color: var(--ios-secondary);
-}
-
 .group {
-  margin-bottom: 24px;
+  margin-bottom: 18px;
 }
 .group h2 {
-  font-size: 13px;
+  font-size: 12px;
   font-weight: 600;
-  color: var(--ios-secondary);
-  margin-bottom: 10px;
-  padding: 0 4px;
+  color: var(--ios-secondary, #8e8e93);
+  margin-bottom: 8px;
+  padding: 0 2px;
+  letter-spacing: 0.02em;
 }
 
 .swatches,
 .swatch-names {
   display: grid;
   grid-template-columns: repeat(8, 1fr);
-  gap: 8px;
+  gap: 7px;
 }
 .swatch {
   aspect-ratio: 1;
   border-radius: 50%;
-  border: 0.5px solid var(--ios-separator);
+  border: 0.5px solid rgba(0, 0, 0, 0.08);
   cursor: pointer;
   position: relative;
   display: grid;
   place-items: center;
-  transition: transform 0.2s ease;
+  transition: transform 0.15s ease;
 }
 .swatch.on {
-  box-shadow: 0 0 0 2px #ffffff, 0 0 0 3.5px var(--ios-green);
+  box-shadow: 0 0 0 1.5px #ffffff, 0 0 0 3px #18181b;
 }
 .swatch:active {
   transform: scale(0.92);
@@ -950,198 +862,218 @@ function showToast(text) {
 .swatch.upload {
   background: #ffffff;
   border-style: dashed;
-  border-color: var(--ios-tertiary);
+  border-color: rgba(0, 0, 0, 0.16);
 }
 .swatch.upload svg {
-  width: 45%;
+  width: 42%;
   fill: none;
-  stroke: var(--ios-secondary);
+  stroke: var(--ios-secondary, #8e8e93);
   stroke-width: 1.8;
   stroke-linecap: round;
 }
 .swatch-names {
-  margin-top: 6px;
-  font-size: 10px;
-  color: var(--ios-secondary);
+  margin-top: 4px;
+  font-size: 9px;
+  color: var(--ios-secondary, #8e8e93);
   text-align: center;
   white-space: nowrap;
 }
 
-.icon-styles {
-  display: grid;
-  grid-template-columns: repeat(5, 1fr);
-  gap: 8px;
-}
-.icon-style {
-  border: 1.5px solid transparent;
-  background: var(--ios-fill);
-  border-radius: 18px;
-  padding: 12px 0 9px;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 7px;
-  cursor: pointer;
-  transition: border-color 0.2s ease;
-}
-.icon-style.on {
-  border-color: var(--ios-green);
-}
-.icon-sample {
-  width: 36px;
-  height: 36px;
-  border-radius: 24%;
-  overflow: hidden;
-  box-shadow: var(--icon-shadow);
-}
-.icon-sample :deep(svg) {
-  width: 100%;
-  height: 100%;
-  display: block;
-}
-.icon-name {
-  font-size: 11px;
-  color: var(--ios-secondary);
-}
-
 .icon-help {
-  margin: 0 0 12px;
-  color: var(--ios-secondary);
-  font-size: 12px;
-  line-height: 1.45;
+  margin: 0 0 8px;
+  color: var(--ios-secondary, #8e8e93);
+  font-size: 11px;
+  line-height: 1.4;
 }
 .text-color-options {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
 }
 .text-color-option {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 12px;
   min-width: 0;
-  padding: 12px;
-  border: 1.5px solid transparent;
-  border-radius: 18px;
-  background: var(--ios-fill);
-  color: var(--ios-label);
+  padding: 3px 0;
+  border: 0;
+  background: transparent;
+  color: var(--ios-label, #1c1c1e);
   font: inherit;
   text-align: left;
   cursor: pointer;
-  transition: border-color 0.2s ease, background 0.2s ease;
-}
-.text-color-option.on {
-  border-color: var(--ios-green);
-  background: var(--ios-green-soft);
+  transition: opacity 0.15s ease;
+  user-select: none;
 }
 .text-color-option:active {
-  opacity: 0.8;
+  opacity: 0.75;
 }
 .text-color-badge {
   flex: none;
-  width: 36px;
-  height: 36px;
-  border-radius: 11px;
+  width: 32px;
+  height: 32px;
+  border: 0;
+  border-radius: 9px;
   display: grid;
   place-items: center;
-  font-size: 14px;
+  font-size: 13px;
   font-weight: 600;
+  box-shadow: none;
 }
 .text-color-badge.is-day {
   background: #ffffff;
-  color: #333333;
-  border: 0.5px solid var(--ios-separator);
+  color: #1c1c1e;
+  border: 0.5px solid rgba(0, 0, 0, 0.1);
+  box-shadow: none;
 }
 .text-color-badge.is-night {
   background: #1c1c1e;
   color: #ffffff;
+  box-shadow: none;
 }
 .text-color-copy {
   display: flex;
   flex-direction: column;
+  flex: 1;
   min-width: 0;
   gap: 2px;
 }
 .text-color-copy strong {
-  font-size: 14px;
+  font-size: 12.5px;
   font-weight: 600;
-  color: var(--ios-label);
+  color: var(--ios-label, #1c1c1e);
 }
 .text-color-copy small {
-  font-size: 11px;
-  color: var(--ios-secondary);
+  font-size: 10px;
+  color: var(--ios-secondary, #8e8e93);
   line-height: 1.3;
 }
+.text-color-switch {
+  position: relative;
+  flex: none;
+  width: 40px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  background: #e9e9ea;
+  box-shadow: none;
+  outline: none;
+  cursor: pointer;
+  transition: background 0.2s ease;
+  -webkit-tap-highlight-color: transparent;
+}
+.text-color-switch.on {
+  background: #ffb6c1; /* 浅粉色开关开启状态 */
+}
+.text-color-switch-thumb {
+  position: absolute;
+  top: 2.5px;
+  left: 2.5px;
+  width: 19px;
+  height: 19px;
+  border: 0;
+  border-radius: 50%;
+  background: #ffffff;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.12);
+  outline: none;
+  transition: transform 0.2s ease;
+}
+.text-color-switch.on .text-color-switch-thumb {
+  transform: translateX(16px);
+}
+
+/* 应用图标：去除灰色卡片样式，纯净紧凑 4 列展示 */
 .app-icon-grid {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 10px;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 6px;
 }
 .app-icon-option {
   min-width: 0;
-  display: grid;
-  justify-items: center;
-  gap: 6px;
-  padding: 14px 8px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 0;
   border: 0;
-  border-radius: 20px;
-  background: var(--ios-fill);
-  color: var(--ios-label);
+  border-radius: 12px;
+  background: transparent;
+  color: var(--ios-label, #1c1c1e);
   font: inherit;
-  font-size: 13px;
   cursor: pointer;
+  transition: opacity 0.15s ease;
+}
+.app-icon-option:active {
+  opacity: 0.7;
 }
 .app-icon-preview {
-  width: 48px;
-  height: 48px;
+  width: 40px;
+  height: 40px;
   display: grid;
   place-items: center;
   overflow: hidden;
-  border-radius: 24%;
+  border-radius: 22%;
   background-position: center;
   background-size: cover;
-  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.08);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
 }
 .app-icon-preview :deep(svg) {
   width: 100%;
   height: 100%;
 }
-.app-icon-option small {
-  color: var(--ios-secondary);
+.app-icon-name {
   font-size: 11px;
+  font-weight: 500;
+  color: var(--ios-label, #1c1c1e);
+}
+.app-icon-option small {
+  color: var(--ios-secondary, #8e8e93);
+  font-size: 9.5px;
 }
 
+.theme-footer-btns {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 22px;
+  padding-bottom: 20px;
+}
 .apply {
   width: 100%;
+  height: 38px;
   border: none;
   border-radius: 999px;
-  padding: 14px 0;
-  font-size: 16px;
-  font-weight: 600;
-  background: var(--ios-green);
+  font-size: 13.5px;
+  font-weight: 500;
+  background: #27272a;
   color: #ffffff;
   cursor: pointer;
-  transition: opacity 0.2s ease;
+  box-shadow: none;
+  transition: opacity 0.2s ease, background 0.2s ease;
+}
+.apply:active {
+  opacity: 0.8;
 }
 .apply:disabled {
-  background: var(--ios-fill);
-  color: var(--ios-tertiary);
+  background: #f4f4f6;
+  color: #a1a1aa;
   cursor: default;
 }
 .reset-desktop {
   width: 100%;
-  margin-top: 10px;
+  height: 34px;
   border: 0;
   border-radius: 999px;
-  padding: 13px 0;
-  font-size: 16px;
-  font-weight: 600;
-  background: var(--ios-fill);
-  color: #ff3b30;
+  font-size: 12px;
+  font-weight: 500;
+  background: transparent;
+  color: #e11d48;
   cursor: pointer;
+  transition: opacity 0.15s ease;
 }
 .reset-desktop:active {
-  opacity: 0.7;
+  opacity: 0.6;
 }
 
 /* 重置确认弹窗：iOS 26 风格，白色毛玻璃卡片，两按钮以细线分隔 */
@@ -1227,193 +1159,180 @@ function showToast(text) {
 }
 .font-section .group {
   margin: 0 0 20px;
-  padding: 16px;
-  border-radius: 20px;
-  background: var(--ios-fill);
+  padding: 0;
+  border-radius: 0;
+  background: transparent;
 }
 .font-section .group h2 {
-  margin: 0 0 6px;
+  margin: 0 0 4px;
   padding: 0;
   color: var(--ios-label);
-  font-size: 15px;
+  font-size: 13px;
   font-weight: 600;
+  letter-spacing: -0.01em;
 }
 .font-help {
-  margin: 0 0 12px;
+  margin: 0 0 10px;
   color: var(--ios-secondary);
-  font-size: 12px;
-  line-height: 1.55;
+  font-size: 11px;
+  line-height: 1.45;
 }
 .font-app-row {
-  min-height: 50px;
+  min-height: 36px;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
-  border-top: 0.5px solid var(--ios-separator);
+  gap: 10px;
+  border-top: none;
+  margin-bottom: 2px;
   color: var(--ios-label);
-  font-size: 15px;
+  font-size: 12.5px;
 }
 .font-app-row select {
   max-width: 58%;
-  min-width: 120px;
-  padding: 8px 28px 8px 12px;
+  min-width: 110px;
+  height: 30px;
+  padding: 0 24px 0 10px;
   border: 0;
-  border-radius: 10px;
+  border-radius: 999px;
   outline: 0;
-  background: #ffffff;
-  color: var(--ios-label);
+  background: #f4f4f6;
+  color: #27272a;
   font: inherit;
-  font-size: 14px;
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background 0.15s ease;
 }
 .font-app-row select:focus {
-  box-shadow: 0 0 0 2px var(--ios-green-soft);
+  background: #ececef;
+  box-shadow: 0 0 0 1.5px rgba(0, 0, 0, 0.12);
 }
 .font-preview {
   display: flex;
   flex-direction: column;
-  gap: 6px;
-  padding: 16px;
-  border-radius: 16px;
-  background: #ffffff;
+  gap: 4px;
+  padding: 2px 0;
+  border-radius: 0;
+  background: transparent;
+  border: none;
   color: var(--ios-label);
 }
 .font-preview strong {
-  font-size: 21px;
+  font-size: 15px;
   font-weight: 600;
 }
 .font-preview span {
-  font-size: 13px;
+  font-size: 11px;
   color: var(--ios-secondary);
 }
-.font-preview small,
-.chat-style-preview small {
+.font-preview small {
   color: var(--ios-secondary);
-  font-size: 11px;
+  font-size: 10px;
 }
 .beautify-actions {
   display: flex;
+  flex-wrap: wrap;
   gap: 8px;
-  margin: 12px 0;
+  margin: 8px 0;
 }
 .beautify-actions button,
 .font-import {
-  min-height: 40px;
+  height: 30px;
+  min-height: 30px;
   padding: 0 14px;
   border: 0;
   border-radius: 999px;
-  background: var(--ios-green-soft);
-  color: var(--ios-green);
-  font-size: 13px;
-  font-weight: 600;
+  background: #f4f4f6;
+  color: #27272a;
+  font-size: 12px;
+  font-weight: 500;
   cursor: pointer;
+  transition: background 0.15s ease, opacity 0.15s ease;
+  box-shadow: none;
 }
-.beautify-actions button:last-child {
-  background: #ffffff;
-  color: var(--ios-label);
+.beautify-actions button:hover,
+.font-import:hover {
+  background: #ececef;
 }
 .beautify-actions button:active,
 .font-import:active {
-  opacity: 0.7;
+  background: #e2e2e6;
+  opacity: 0.85;
 }
 .font-import {
-  width: 100%;
-  margin: 4px 0 12px;
-  background: #ffffff;
-  color: var(--ios-green);
-}
-.html-template-input {
-  width: 100%;
-  min-height: 150px;
-  resize: vertical;
-  padding: 12px;
-  border: 0;
-  border-radius: 14px;
-  outline: 0;
-  background: #ffffff;
-  color: var(--ios-label);
-  font: 12px/1.6 ui-monospace, SFMono-Regular, Consolas, monospace;
-}
-.html-template-input:focus {
-  box-shadow: 0 0 0 2px var(--ios-green-soft);
-}
-.html-error {
-  margin: 8px 0 0;
-  color: #ff3b30;
-  font-size: 12px;
-}
-.html-preview {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  margin-top: 12px;
-  color: var(--ios-secondary);
-  font-size: 12px;
-}
-.html-preview code {
-  padding: 12px;
-  border-radius: 12px;
-  background: #ffffff;
-  color: var(--ios-label);
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-}
-.chat-style-preview {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 10px;
-  padding: 14px;
-  border-radius: 16px;
-  background: #ffffff;
-}
-.preview-bubble {
-  max-width: 86%;
-  padding: 9px 13px;
-  border-radius: 18px 18px 18px 5px;
-  background: var(--ios-fill);
-  color: var(--ios-label);
-  font-size: 14px;
-}
-.preview-bubble.mine {
-  align-self: flex-end;
-  border-radius: 18px 18px 5px 18px;
-  background: var(--ios-green);
-  color: #ffffff;
+  width: auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  margin: 4px 0 8px;
 }
 .manage-css {
-  margin-top: 10px;
-  padding: 7px 0;
+  height: 30px;
+  min-height: 30px;
+  padding: 0 14px;
   border: 0;
-  background: none;
-  color: #ff3b30;
-  font-size: 13px;
+  border-radius: 999px;
+  background: #f4f4f6;
+  color: #ef4444;
+  font-size: 12px;
+  font-weight: 500;
   cursor: pointer;
+  margin-top: 8px;
+  transition: background 0.15s ease;
+}
+.manage-css:hover {
+  background: #fee2e2;
+}
+.manage-css:active {
+  background: #fecaca;
 }
 .font-list {
   display: flex;
   flex-direction: column;
 }
 .font-list > div {
-  min-height: 46px;
+  min-height: 36px;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  border-top: 0.5px solid var(--ios-separator);
+  border-top: none;
+  margin-bottom: 2px;
   color: var(--ios-label);
-  font-size: 14px;
+  font-size: 12.5px;
 }
 .font-list button {
-  padding: 6px 12px;
+  height: 26px;
+  min-height: 26px;
+  padding: 0 12px;
   border: 0;
   border-radius: 999px;
-  background: #ffffff;
-  color: #ff3b30;
-  font-size: 12px;
+  background: #f4f4f6;
+  color: #ef4444;
+  font-size: 11px;
+  font-weight: 500;
   cursor: pointer;
+  transition: background 0.15s ease;
+}
+.font-list button:hover {
+  background: #fee2e2;
+}
+.font-list button:active {
+  background: #fecaca;
 }
 
-.css-editor-mask,
+.css-editor-mask {
+  position: fixed;
+  inset: 0;
+  z-index: 45;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  background: rgba(0, 0, 0, 0.16);
+  -webkit-backdrop-filter: blur(16px);
+  backdrop-filter: blur(16px);
+}
 .icon-dialog-mask {
   position: fixed;
   inset: 0;
@@ -1421,186 +1340,264 @@ function showToast(text) {
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 18px;
-  background: rgba(0, 0, 0, 0.28);
-  -webkit-backdrop-filter: blur(8px);
-  backdrop-filter: blur(8px);
-}
-.icon-dialog-mask {
-  z-index: 30;
-  padding: 20px;
+  padding: 16px;
+  background: rgba(0, 0, 0, 0.16);
+  -webkit-backdrop-filter: blur(16px);
+  backdrop-filter: blur(16px);
 }
 .css-editor {
-  width: min(760px, 100%);
-  height: min(88dvh, 820px);
+  width: min(720px, 100%);
+  height: min(84dvh, 760px);
   display: flex;
   flex-direction: column;
-  padding: 20px;
-  border-radius: 28px;
-  background: #ffffff;
-  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.18);
+  padding: 20px 22px 18px;
+  border-radius: 24px;
+  background: rgba(255, 255, 255, 0.82);
+  -webkit-backdrop-filter: blur(32px) saturate(180%);
+  backdrop-filter: blur(32px) saturate(180%);
+  border: 0;
+  box-shadow: 0 20px 50px rgba(0, 0, 0, 0.08), 0 4px 16px rgba(0, 0, 0, 0.03);
 }
 .css-editor header {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 0 0 14px;
-  border-bottom: 0.5px solid var(--ios-separator);
-}
-.css-editor header small {
-  color: var(--ios-secondary);
-  font-size: 11px;
+  padding: 0 0 4px;
+  border-bottom: 0;
 }
 .css-editor header h2 {
-  margin: 2px 0 0;
-  color: var(--ios-label);
-  font-size: 18px;
+  margin: 0;
+  color: #1c1c1e;
+  font-size: 15px;
   font-weight: 600;
+  letter-spacing: -0.01em;
 }
-.css-editor header button {
-  width: 30px;
-  height: 30px;
+.css-close-btn {
+  width: 28px;
+  height: 28px;
   border: 0;
   border-radius: 50%;
-  background: var(--ios-fill);
-  color: var(--ios-secondary);
-  font-size: 20px;
-  line-height: 1;
+  background: rgba(0, 0, 0, 0.04);
+  color: #8e8e93;
+  display: flex;
+  align-items: center;
+  justify-content: center;
   cursor: pointer;
+  transition: all 0.15s ease;
+}
+.css-close-btn:hover {
+  background: rgba(0, 0, 0, 0.08);
+  color: #1c1c1e;
+}
+.css-close-btn:active {
+  transform: scale(0.94);
 }
 .css-editor > p {
-  margin: 12px 0;
-  color: var(--ios-secondary);
-  font-size: 12px;
+  margin: 2px 0 12px;
+  color: #8e8e93;
+  font-size: 11.5px;
+  line-height: 1.45;
 }
 .css-editor textarea {
   flex: 1;
   min-height: 0;
   resize: none;
-  padding: 14px;
+  padding: 14px 16px;
   border: 0;
-  border-radius: 14px;
+  border-radius: 16px;
   outline: 0;
-  background: var(--ios-fill);
-  color: var(--ios-label);
-  font: 13px/1.7 ui-monospace, SFMono-Regular, Consolas, monospace;
+  background: rgba(244, 244, 246, 0.72);
+  -webkit-backdrop-filter: blur(10px);
+  backdrop-filter: blur(10px);
+  color: #1c1c1e;
+  font: 12.5px/1.7 ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
   tab-size: 2;
+  transition: all 0.15s ease;
 }
 .css-editor textarea:focus {
-  box-shadow: 0 0 0 2px var(--ios-green-soft);
+  background: rgba(255, 255, 255, 0.92);
+  box-shadow: 0 0 0 1.5px rgba(0, 0, 0, 0.08);
 }
 .css-editor footer {
   display: flex;
   justify-content: flex-end;
   gap: 8px;
   padding-top: 14px;
+  border-top: 0;
 }
 .css-editor footer button {
-  min-height: 40px;
-  padding: 0 18px;
+  min-height: 32px;
+  height: 32px;
+  padding: 0 16px;
   border: 0;
   border-radius: 999px;
-  background: var(--ios-fill);
-  color: var(--ios-label);
-  font-size: 14px;
+  background: #f4f4f6;
+  color: #27272a;
+  font-size: 12px;
+  font-weight: 500;
   cursor: pointer;
+  transition: background 0.15s ease, opacity 0.15s ease;
+}
+.css-editor footer button:hover {
+  background: #ececef;
 }
 .css-editor footer button:last-child {
-  background: var(--ios-green);
+  background: #27272a;
   color: #ffffff;
-  font-weight: 600;
+  font-weight: 500;
+}
+.css-editor footer button:last-child:hover {
+  opacity: 0.9;
 }
 
 .icon-dialog {
-  width: min(100%, 420px);
-  padding: 22px 18px 16px;
-  border-radius: 28px;
-  background: #ffffff;
-  box-shadow: 0 18px 50px rgba(0, 0, 0, 0.16);
+  width: min(100%, 360px);
+  padding: 20px 20px 18px;
+  border-radius: 24px;
+  background: rgba(255, 255, 255, 0.85);
+  -webkit-backdrop-filter: blur(32px) saturate(180%);
+  backdrop-filter: blur(32px) saturate(180%);
+  border: 0;
+  box-shadow: 0 20px 50px rgba(0, 0, 0, 0.08), 0 4px 16px rgba(0, 0, 0, 0.03);
 }
 .icon-dialog header {
   display: flex;
-  align-items: flex-start;
+  align-items: center;
   justify-content: space-between;
-  margin-bottom: 18px;
-}
-.icon-dialog header small {
-  color: var(--ios-secondary);
-  font-size: 11px;
+  margin-bottom: 16px;
 }
 .icon-dialog header h2 {
-  margin-top: 2px;
-  color: var(--ios-label);
-  font-size: 18px;
+  margin: 0;
+  color: #1c1c1e;
+  font-size: 15px;
   font-weight: 600;
+  letter-spacing: -0.01em;
 }
-.icon-dialog header button {
-  width: 30px;
-  height: 30px;
+.icon-close-btn {
+  width: 28px;
+  height: 28px;
   border: 0;
   border-radius: 50%;
-  background: var(--ios-fill);
-  color: var(--ios-secondary);
-  font-size: 20px;
-  line-height: 1;
+  background: rgba(0, 0, 0, 0.04);
+  color: #8e8e93;
+  display: flex;
+  align-items: center;
+  justify-content: center;
   cursor: pointer;
+  transition: all 0.15s ease;
+}
+.icon-close-btn:hover {
+  background: rgba(0, 0, 0, 0.08);
+  color: #1c1c1e;
+}
+.icon-close-btn:active {
+  transform: scale(0.94);
 }
 .album-pick {
   width: 100%;
-  min-height: 48px;
+  height: 40px;
+  min-height: 40px;
   border: 0;
-  border-radius: 14px;
-  background: var(--ios-fill);
-  color: var(--ios-green);
-  font-size: 16px;
-  font-weight: 600;
+  border-radius: 999px;
+  background: #f4f4f6;
+  color: #27272a;
+  font-size: 13px;
+  font-weight: 500;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
   cursor: pointer;
+  transition: background 0.15s ease, transform 0.12s ease;
+}
+.album-pick:hover {
+  background: #ececef;
+}
+.album-pick:active {
+  transform: scale(0.98);
 }
 .url-row {
   display: flex;
   gap: 8px;
-  margin-top: 12px;
+  margin-top: 10px;
 }
 .url-row input {
   flex: 1;
   min-width: 0;
-  height: 46px;
-  padding: 0 12px;
-  border: 0;
-  border-radius: 12px;
-  background: var(--ios-fill);
-  color: var(--ios-label);
-  font-size: 16px;
-}
-.url-row button,
-.icon-dialog footer button {
-  flex: none;
-  padding: 0 16px;
+  height: 36px;
+  padding: 0 14px;
   border: 0;
   border-radius: 999px;
-  background: var(--ios-green);
-  color: #ffffff;
-  font-size: 14px;
-  font-weight: 600;
+  background: rgba(244, 244, 246, 0.85);
+  color: #1c1c1e;
+  font-size: 12.5px;
+  outline: 0;
+  transition: all 0.15s ease;
+}
+.url-row input:focus {
+  background: rgba(255, 255, 255, 0.95);
+  box-shadow: 0 0 0 1.5px rgba(0, 0, 0, 0.08);
+}
+.url-row input::placeholder {
+  color: #a1a1aa;
+  font-size: 12px;
+}
+.url-row button {
+  flex: none;
+  height: 36px;
+  padding: 0 15px;
+  border: 0;
+  border-radius: 999px;
+  background: #f4f4f6;
+  color: #27272a;
+  font-size: 12px;
+  font-weight: 500;
   cursor: pointer;
+  transition: background 0.15s ease;
+}
+.url-row button:hover {
+  background: #ececef;
+}
+.url-row button:active {
+  transform: scale(0.96);
 }
 .icon-error {
-  margin-top: 9px;
-  color: #ff3b30;
-  font-size: 12px;
+  margin-top: 8px;
+  color: #ef4444;
+  font-size: 11.5px;
 }
 .icon-dialog footer {
   display: flex;
   justify-content: space-between;
+  align-items: center;
   gap: 8px;
-  margin-top: 18px;
+  margin-top: 16px;
 }
 .icon-dialog footer button {
-  min-height: 40px;
+  min-height: 32px;
+  height: 32px;
+  padding: 0 16px;
+  border: 0;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background 0.15s ease, opacity 0.15s ease;
 }
 .icon-dialog footer .clear-icon {
-  background: var(--ios-fill);
-  color: #ff3b30;
+  background: rgba(239, 68, 68, 0.08);
+  color: #ef4444;
+}
+.icon-dialog footer .clear-icon:hover {
+  background: rgba(239, 68, 68, 0.14);
+}
+.icon-dialog footer .cancel-btn {
+  background: #f4f4f6;
+  color: #666666;
+}
+.icon-dialog footer .cancel-btn:hover {
+  background: #ececef;
+  color: #1c1c1e;
 }
 
 .toast {
@@ -1628,9 +1625,7 @@ function showToast(text) {
 
 @media (max-width: 420px) {
   .font-section { padding-right: 14px; padding-left: 14px; }
-  .font-section .group { padding: 14px; }
-  .beautify-actions { flex-direction: column; }
-  .beautify-actions button { width: 100%; }
+  .font-section .group { padding: 0; }
   .css-editor { height: calc(100dvh - 32px); padding: 16px; border-radius: 24px; }
 }
 </style>

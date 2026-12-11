@@ -4,7 +4,7 @@ import { userProfile, profileSettings, isSettingsLoaded, persistProfile } from '
 import { loadValue } from '@/stores/db'
 import PhotoPickerDialog from '@/components/widgets/PhotoPickerDialog.vue'
 
-const props = defineProps({ sendSoundFile: String, receiveSoundFile: String, boundCount: Number, presetName: String, preferencesReady: Boolean })
+const props = defineProps({ sendSoundFile: String, receiveSoundFile: String, boundCount: Number, preferencesReady: Boolean })
 const emit = defineEmits(['open-config', 'subpage', 'sound-file', 'reset-sound', 'preview-sound', 'notify'])
 const enterToSend = defineModel('enterToSend', { type: Boolean })
 const replyImmediately = defineModel('replyImmediately', { type: Boolean })
@@ -106,11 +106,10 @@ function selectSound(kind, event) {
         <div class="entry-group">
           <button class="account-entry" type="button" @click="emit('open-config')">
             <span class="entry-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3" /><circle cx="9" cy="10" r="2" /><path d="M6 16c0-3 6-3 6 0M15 9h3M15 13h3" /></svg></span>
-            <span class="entry-copy"><strong>人设与预设</strong><small>{{ boundCount ? `${boundCount} 位联系人已绑定人设` : '让每段对话，都有自己的设定' }}</small></span>
+            <span class="entry-copy"><strong>人设配置</strong><small>{{ boundCount ? `${boundCount} 位联系人已绑定人设` : '让每段对话，都有自己的设定' }}</small></span>
             <svg class="entry-chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6" /></svg>
           </button>
         </div>
-        <p class="preset-caption">当前预设<span>{{ presetName || '默认预设' }}</span></p>
       </div>
     </template>
 
@@ -184,8 +183,6 @@ function selectSound(kind, event) {
 .entry-copy small{color:var(--account-muted);font-size:12px;line-height:1.55;overflow-wrap:anywhere}
 .account .entry-chevron{width:16px;height:16px;color:#939c98;stroke-width:1.5}
 .persona-section{margin-top:29px}
-.preset-caption{display:flex;gap:10px;margin:12px 4px 0;color:#747d78;font-size:11px;line-height:1.6}
-.preset-caption>span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#5a685f}
 .detail-header{display:grid;grid-template-columns:44px 1fr 44px;align-items:center;min-height:64px;margin:0 -6px 18px}
 .detail-header h1{margin:0;text-align:center;font-size:17px;font-weight:600;outline:none}
 .detail-back{display:grid;place-items:center;width:44px;height:44px;border:0;background:transparent;color:var(--account-ink)}

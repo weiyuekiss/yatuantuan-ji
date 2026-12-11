@@ -7,6 +7,7 @@ import BackgroundNoticeDialog from '@/components/BackgroundNoticeDialog.vue'
 import ChatErrorDialog from '@/components/ChatErrorDialog.vue'
 import ReplyNoticeStack from '@/components/ReplyNoticeStack.vue'
 import OnboardingDialog from '@/components/OnboardingDialog.vue'
+import SplashScreen from '@/components/SplashScreen.vue'
 import { dockApps, homeApps } from '@/apps'
 import { activeApp, closeApp } from '@/stores/desktop'
 import { theme, wallpaperCss, glassVars, desktopTextVars } from '@/stores/theme'
@@ -32,7 +33,7 @@ onMounted(() => {
   enterTimer = window.setTimeout(() => {
     showWelcome.value = false
     buildInfoTimer = window.setTimeout(() => { showBuildInfo.value = false }, 5000)
-  }, reducedMotion ? 150 : 1000)
+  }, reducedMotion ? 150 : 2650)
 })
 onUnmounted(() => {
   window.clearTimeout(enterTimer)
@@ -52,7 +53,7 @@ const desktopStyle = computed(() => {
 const statusThemeColor = computed(() => {
   if (showWelcome.value) return '#f7f8fa'
   if (activeApp.value?.id === 'chat') return '#fffdf7'
-  if (activeApp.value?.id === 'beautify') return '#ffffff'
+  if (activeApp.value?.id === 'beautify') return '#f7f8fa'
   if (activeApp.value?.id === 'chat') return '#f0f0f0'
   if (activeApp.value?.id === 'character') return '#fbfaf8'
   if (activeApp.value?.id === 'settings') return '#fafafa'
@@ -66,12 +67,7 @@ watch(statusThemeColor, (color) => {
 
 <template>
   <transition name="welcome-screen">
-    <section v-if="showWelcome" class="welcome-screen" aria-label="芽团团机 正在启动" role="status">
-      <div class="welcome-brand">
-        <img class="welcome-icon" :src="welcomeIcon" alt="" aria-hidden="true" />
-        <span class="welcome-name">芽团团机</span>
-      </div>
-    </section>
+    <SplashScreen v-if="showWelcome" @dismiss="showWelcome = false" />
   </transition>
   <main
     class="desktop"
@@ -105,47 +101,12 @@ watch(statusThemeColor, (color) => {
 </template>
 
 <style scoped>
-.welcome-screen {
-  position: fixed;
-  inset: 0;
-  z-index: 200;
-  display: grid;
-  place-items: center;
-  background: #f7f8fa;
-}
-
-.welcome-brand {
-  display: grid;
-  justify-items: center;
-  gap: 14px;
-  animation: mark-arrive 450ms cubic-bezier(.22, 1, .36, 1) 180ms both;
-}
-
-.welcome-icon {
-  width: 88px;
-  height: 88px;
-  border-radius: 22px;
-  box-shadow: 0 8px 24px #343b4818;
-}
-
-.welcome-name {
-  color: #565c65;
-  font-size: 15px;
-  font-weight: 500;
-  letter-spacing: 0.12em;
-}
-
 .welcome-screen-leave-active {
-  transition: opacity 250ms ease-out;
+  transition: opacity 350ms cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 .welcome-screen-leave-to {
   opacity: 0;
-}
-
-@keyframes mark-arrive {
-  from { opacity: 0; transform: translateY(4px); }
-  to { opacity: 1; transform: translateY(0); }
 }
 
 .app-build-info {
@@ -217,7 +178,7 @@ watch(statusThemeColor, (color) => {
 }
 
 .desktop.has-open-app {
-  background: #fbfaf8;
+  /* 保留桌面原始壁纸与半透明视觉 */
 }
 
 

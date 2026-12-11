@@ -1,14 +1,14 @@
 <script setup>
-// 拍立得图片设置弹窗：支持图片链接 / 从相册选择，低饱和韩风白色系
+// 图片/文案/日期设置弹窗：浅灰白无阴影圆角胶囊按钮，简约自然高颜值
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 
 const props = defineProps({
-  // 当前已设置的图片（url 或 dataURL）
+  // 当前已设置的内容（url 或 dataURL 或文字/日期）
   modelValue: { type: String, default: '' },
-  title: { type: String, default: '设置照片' },
-  eyebrow: { type: String, default: 'CUSTOMIZE' },
+  title: { type: String, default: '设置内容' },
+  eyebrow: { type: String, default: '' },
   kind: { type: String, default: 'image' },
-  placeholder: { type: String, default: '输入主页文案' }
+  placeholder: { type: String, default: '输入内容' }
 })
 const emit = defineEmits(['save', 'close'])
 
@@ -22,7 +22,7 @@ const error = ref('')
 const previewFailed = ref(false)
 const fileEl = ref(null)
 
-// 只允许 http(s) 链接，避免 javascript: 等协议
+// 只允许 http(s) 链接
 const validUrl = computed(() => {
   try {
     const u = new URL(urlInput.value.trim())
@@ -44,7 +44,7 @@ function pickFile() {
   fileEl.value?.click()
 }
 
-// 读取相册图片并压缩，避免 dataURL 过大撑爆 localStorage
+// 读取相册图片并压缩
 async function onFileChange(e) {
   const file = e.target.files?.[0]
   e.target.value = ''
@@ -59,7 +59,7 @@ async function onFileChange(e) {
     albumImage.value = await compressImage(file, 1080, 0.85)
     previewFailed.value = false
   } catch {
-    error.value = '图片读取失败，换一张试试'
+    error.value = '图片读取失败，请换一张'
   } finally {
     loading.value = false
   }
@@ -105,6 +105,7 @@ function save() {
   }
   if (canSave.value) emit('save', preview.value)
 }
+
 function clearPhoto() {
   emit('save', '')
 }
@@ -121,58 +122,55 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
     <div class="mask" @click.self="emit('close')">
       <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="pp-title">
         <header class="head">
-          <span class="eyebrow">{{ props.eyebrow }}</span>
           <h2 id="pp-title">{{ props.title }}</h2>
           <button class="close" aria-label="关闭" @click="emit('close')">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg>
+            <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18" /></svg>
           </button>
         </header>
 
-        <!-- 预览：拍立得小样 -->
+        <!-- 预览区 -->
         <div class="preview-card">
-        <div v-if="props.kind === 'date'" class="preview-date">
-          <template v-if="props.eyebrow === 'COUNTDOWN'">
-            <template v-if="!dateInput">选择目标日期</template>
-            <template v-else>{{ Math.round((new Date(`${dateInput}T00:00:00`) - new Date().setHours(0,0,0,0)) / 86400000) >= 0 ? `距离目标日还有 ${Math.round((new Date(`${dateInput}T00:00:00`) - new Date().setHours(0,0,0,0)) / 86400000)} 天` : `已过去 ${Math.abs(Math.round((new Date(`${dateInput}T00:00:00`) - new Date().setHours(0,0,0,0)) / 86400000))} 天` }}</template>
-          </template>
-          <template v-else>已经在一起 {{ dateInput ? Math.max(0, Math.floor((new Date().setHours(0,0,0,0) - new Date(`${dateInput}T00:00:00`)) / 86400000) + 1) : 0 }} 天</template>
-        </div>
-          <div v-else-if="props.kind === 'text'" class="preview-text">{{ textInput || '输入主页文案' }}</div>
+          <div v-if="props.kind === 'date'" class="preview-date">
+            <template v-if="dateInput">
+              <span class="preview-date-num">{{ dateInput }}</span>
+            </template>
+            <template v-else>请选择日期</template>
+          </div>
+          <div v-else-if="props.kind === 'text'" class="preview-text">{{ textInput || '输入文案预览' }}</div>
           <div v-else class="preview-photo">
             <img v-if="preview && !previewFailed" :src="preview" alt="照片预览" @error="onPreviewError" />
             <span v-else-if="loading" class="hint">读取中…</span>
-            <span v-else class="hint">还没有照片</span>
+            <span v-else class="hint">尚未选择照片</span>
           </div>
-          <span class="preview-caption">my little moment ♡</span>
         </div>
 
         <div v-if="props.kind === 'date'" class="pane">
           <label class="field">
             <span class="sr-only">选择日期</span>
-            <input v-model="dateInput" type="date" :max="props.eyebrow === 'COUNTDOWN' ? undefined : new Date().toISOString().slice(0, 10)" />
+            <input v-model="dateInput" type="date" />
           </label>
         </div>
         <div v-else-if="props.kind === 'text'" class="pane">
           <label class="field">
-            <span class="sr-only">主页文案</span>
+            <span class="sr-only">输入文案</span>
             <textarea v-model="textInput" rows="3" maxlength="160" :placeholder="props.placeholder" @keydown.ctrl.enter="save" @keydown.meta.enter="save" />
           </label>
         </div>
 
-        <!-- 来源切换 -->
+        <!-- 来源切换：浅灰白胶囊 -->
         <div v-else class="tabs" role="tablist">
-          <button role="tab" :aria-selected="tab === 'album'" :class="{ on: tab === 'album' }" @click="tab = 'album'">相册</button>
-          <button role="tab" :aria-selected="tab === 'url'" :class="{ on: tab === 'url' }" @click="tab = 'url'">图片链接</button>
+          <button role="tab" :aria-selected="tab === 'album'" :class="{ on: tab === 'album' }" @click="tab = 'album'">相册选择</button>
+          <button role="tab" :aria-selected="tab === 'url'" :class="{ on: tab === 'url' }" @click="tab = 'url'">网络链接</button>
         </div>
 
         <div v-if="props.kind !== 'date' && tab === 'album'" class="pane">
-          <button class="pick" @click="pickFile">
-            <svg viewBox="0 0 24 24" aria-hidden="true">
-              <rect x="3" y="5" width="18" height="14" rx="2" />
-              <circle cx="9" cy="10" r="1.6" />
-              <path d="M3 17l5-5 4 4 3-3 6 6" />
+          <button class="pick capsule-btn" @click="pickFile">
+            <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+              <rect x="3" y="5" width="18" height="14" rx="3" />
+              <circle cx="8.5" cy="9.5" r="1.5" />
+              <path d="M21 15l-5-5L5 21" />
             </svg>
-            {{ albumImage ? '重新选择' : '从相册选择' }}
+            <span>{{ albumImage ? '重新选择相册图片' : '从手机相册选取' }}</span>
           </button>
           <input ref="fileEl" type="file" accept="image/*" hidden @change="onFileChange" />
         </div>
@@ -184,7 +182,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
               v-model="urlInput"
               type="url"
               inputmode="url"
-              placeholder="https://example.com/photo.jpg"
+              placeholder="粘贴图片链接 (https://...)"
               autocomplete="off"
               @keydown.enter="save"
             />
@@ -194,10 +192,10 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
         <p v-if="error" class="error" role="alert">{{ error }}</p>
 
         <footer class="actions">
-          <button v-if="modelValue" class="ghost" @click="clearPhoto">移除照片</button>
+          <button v-if="modelValue" class="capsule-btn remove-btn" @click="clearPhoto">清除</button>
           <span class="spacer" />
-          <button class="ghost" @click="emit('close')">取消</button>
-          <button class="primary" :disabled="!canSave" @click="save">保存</button>
+          <button class="capsule-btn cancel-btn" @click="emit('close')">取消</button>
+          <button class="capsule-btn save-btn" :disabled="!canSave" @click="save">保存</button>
         </footer>
       </div>
     </div>
@@ -205,7 +203,6 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
 </template>
 
 <style scoped>
-/* 白色主配色，强调色 iOS 绿 #34c759 */
 .mask {
   position: fixed;
   inset: 0;
@@ -213,20 +210,21 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
   display: flex;
   align-items: flex-end;
   justify-content: center;
-  background: rgba(0, 0, 0, 0.24);
+  background: rgba(0, 0, 0, 0.22);
   -webkit-backdrop-filter: blur(8px);
   backdrop-filter: blur(8px);
   animation: fade 0.2s ease;
 }
 .sheet {
   width: 100%;
-  max-width: 420px;
-  margin: 0 10px 12px;
-  padding: 20px 18px 16px;
+  max-width: 400px;
+  margin: 0 12px 14px;
+  padding: 22px 20px 18px;
   border-radius: 28px;
   background: #ffffff;
-  box-shadow: 0 18px 48px rgba(0, 0, 0, 0.16);
-  color: #1c1c1e;
+  box-shadow: 0 12px 36px rgba(0, 0, 0, 0.08);
+  border: 1px solid rgba(0, 0, 0, 0.04);
+  color: #18181b;
   animation: rise 0.28s cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 @media (min-height: 640px) {
@@ -236,57 +234,77 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
 .head {
   position: relative;
   display: flex;
-  flex-direction: column;
-  gap: 2px;
-  margin-bottom: 14px;
-  text-align: center;
-}
-.eyebrow {
-  font-size: 11px;
-  letter-spacing: 0.04em;
-  color: #8e8e93;
+  align-items: center;
+  justify-content: center;
+  margin-bottom: 16px;
 }
 .head h2 {
-  font-size: 17px;
-  font-weight: 600;
-  color: #1c1c1e;
+  font-size: 16px;
+  font-weight: 500;
+  color: #18181b;
+  letter-spacing: 0.02em;
 }
 .close {
   position: absolute;
-  top: 0;
   right: 0;
+  top: 50%;
+  transform: translateY(-50%);
   width: 30px;
   height: 30px;
   border: none;
   border-radius: 50%;
-  background: #f2f2f7;
+  background: #f4f4f6;
+  color: #71717a;
   display: grid;
   place-items: center;
   cursor: pointer;
+  transition: background 0.16s, color 0.16s;
+}
+.close:hover {
+  background: #ececf0;
+  color: #18181b;
 }
 .close svg {
   width: 13px;
-  stroke: #8e8e93;
-  stroke-width: 2.2;
-  stroke-linecap: round;
+  height: 13px;
 }
 
-/* 预览：白底圆角卡片，不再使用拍立得样式 */
+/* 预览区：清新极简 */
 .preview-card {
-  width: 62%;
-  margin: 4px auto 16px;
-  padding: 8px 8px 0;
-  background: #ffffff;
-  border-radius: 18px;
-  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.08);
+  width: 66%;
+  margin: 0 auto 16px;
+  padding: 8px;
+  background: #f7f7f9;
+  border-radius: 20px;
+  border: 1px solid rgba(0, 0, 0, 0.03);
 }
-.preview-date { padding: 26px 8px; text-align: center; color: #1c1c1e; font-size: 15px; }
-.preview-text { padding: 18px 10px; min-height: 86px; display: grid; place-items: center; text-align: center; overflow-wrap: anywhere; color: #1c1c1e; font-size: 15px; line-height: 1.5; }
+.preview-date {
+  padding: 24px 8px;
+  text-align: center;
+  color: #27272a;
+  font-size: 14px;
+}
+.preview-date-num {
+  font-size: 17px;
+  font-weight: 500;
+  letter-spacing: 0.04em;
+}
+.preview-text {
+  padding: 16px 12px;
+  min-height: 80px;
+  display: grid;
+  place-items: center;
+  text-align: center;
+  overflow-wrap: anywhere;
+  color: #27272a;
+  font-size: 14px;
+  line-height: 1.5;
+}
 .preview-photo {
   aspect-ratio: 1;
-  border-radius: 12px;
+  border-radius: 14px;
   overflow: hidden;
-  background: #f2f2f7;
+  background: #eeeff2;
   display: grid;
   place-items: center;
 }
@@ -299,146 +317,158 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
   font-size: 13px;
   color: #8e8e93;
 }
-.preview-caption {
-  display: block;
-  padding: 8px 0 10px;
-  text-align: center;
-  font-size: 12px;
-  color: #8e8e93;
-}
 
-/* 相册 / 图片链接 切换：iOS 分段控件 */
+/* 切换标签栏：浅灰白无阴影圆角胶囊 */
 .tabs {
   display: flex;
   padding: 3px;
-  margin-bottom: 12px;
-  border-radius: 10px;
-  background: #f2f2f7;
+  margin-bottom: 14px;
+  border-radius: 999px;
+  background: #f4f4f6;
 }
 .tabs button {
   flex: 1;
   border: none;
   background: transparent;
   padding: 7px 0;
-  border-radius: 8px;
-  font-size: 14px;
-  font-weight: 500;
-  color: #1c1c1e;
+  border-radius: 999px;
+  font-size: 13px;
+  font-weight: 400;
+  color: #71717a;
   cursor: pointer;
-  transition: background 0.2s, color 0.2s;
+  transition: all 0.16s ease;
 }
 .tabs button.on {
   background: #ffffff;
-  color: #1c1c1e;
-  font-weight: 600;
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.12);
+  color: #18181b;
+  font-weight: 500;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.05);
 }
 
 .pane {
-  min-height: 48px;
+  min-height: 46px;
 }
+
+/* 选择按钮：浅灰白无阴影胶囊按钮 */
 .pick {
   width: 100%;
-  height: 48px;
+  height: 46px;
   display: flex;
   align-items: center;
   justify-content: center;
   gap: 8px;
-  border: 0;
-  border-radius: 14px;
-  background: #34c759;
-  color: #ffffff;
-  font-size: 16px;
-  font-weight: 600;
+  border: none;
+  border-radius: 999px;
+  background: #f4f4f6;
+  color: #27272a;
+  font-size: 14px;
+  font-weight: 500;
   cursor: pointer;
-  transition: opacity 0.18s;
+  transition: background 0.16s ease;
 }
-.pick:active { opacity: 0.7; }
+.pick:hover, .pick:active {
+  background: #ececf0;
+}
 .pick svg {
-  width: 18px;
-  fill: none;
-  stroke: #ffffff;
-  stroke-width: 1.8;
-  stroke-linejoin: round;
-  stroke-linecap: round;
+  width: 17px;
+  height: 17px;
+  stroke: #52525b;
 }
+
 .field input {
   width: 100%;
   height: 46px;
-  padding: 0 14px;
-  border: 0;
-  border-radius: 12px;
-  background: #f2f2f7;
-  color: #1c1c1e;
-  font-size: 16px;
+  padding: 0 18px;
+  border: none;
+  border-radius: 999px;
+  background: #f4f4f6;
+  color: #18181b;
+  font-size: 14px;
   outline: none;
+  box-shadow: none;
 }
 .field textarea {
   width: 100%;
-  min-height: 92px;
-  padding: 12px 14px;
+  min-height: 88px;
+  padding: 14px 18px;
   resize: vertical;
-  border: 0;
-  border-radius: 12px;
-  background: #f2f2f7;
-  color: #1c1c1e;
+  border: none;
+  border-radius: 18px;
+  background: #f4f4f6;
+  color: #18181b;
   font: inherit;
-  font-size: 16px;
-  line-height: 1.45;
+  font-size: 14px;
+  line-height: 1.5;
   outline: none;
+  box-shadow: none;
   -webkit-user-select: text;
   user-select: text;
 }
 .field input::placeholder, .field textarea::placeholder {
-  color: #aeaeb2;
+  color: #a1a1aa;
 }
 .field input:focus, .field textarea:focus {
-  box-shadow: 0 0 0 2px rgba(52, 199, 89, 0.25);
+  background: #f0f0f3;
 }
 
 .error {
   margin-top: 10px;
-  font-size: 13px;
-  color: #ff3b30;
+  font-size: 12px;
+  color: #e11d48;
+  text-align: center;
 }
 
+/* 底部操作按钮栏：纯圆角胶囊 */
 .actions {
   display: flex;
   align-items: center;
-  gap: 8px;
-  margin-top: 16px;
+  gap: 10px;
+  margin-top: 18px;
 }
 .spacer {
   flex: 1;
 }
-.actions button {
-  height: 40px;
+.capsule-btn {
+  height: 38px;
   padding: 0 18px;
   border-radius: 999px;
-  font-size: 15px;
+  border: none;
+  box-shadow: none;
+  font-size: 13.5px;
+  font-weight: 500;
   cursor: pointer;
+  transition: all 0.16s ease;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
 }
-.ghost {
-  border: none;
-  background: transparent;
-  color: #34c759;
+.cancel-btn {
+  background: #f4f4f6;
+  color: #71717a;
 }
-.primary {
-  border: none;
-  background: #34c759;
+.cancel-btn:hover, .cancel-btn:active {
+  background: #ececf0;
+  color: #18181b;
+}
+.remove-btn {
+  background: #f4f4f6;
+  color: #a1a1aa;
+}
+.remove-btn:hover, .remove-btn:active {
+  background: #ececf0;
+  color: #e11d48;
+}
+.save-btn {
+  background: #27272a;
   color: #ffffff;
-  font-weight: 600;
 }
-.primary:disabled {
-  background: #f2f2f7;
-  color: #aeaeb2;
+.save-btn:hover:not(:disabled) {
+  background: #18181b;
+}
+.save-btn:disabled {
+  background: #f4f4f6;
+  color: #d4d4d8;
   cursor: not-allowed;
-}
-button:focus-visible,
-input:focus-visible,
-textarea:focus-visible {
-  outline: 2px solid rgba(52, 199, 89, 0.5);
-  outline-offset: 2px;
 }
 
 .sr-only {
@@ -453,6 +483,6 @@ textarea:focus-visible {
   from { opacity: 0; }
 }
 @keyframes rise {
-  from { opacity: 0; transform: translateY(24px); }
+  from { opacity: 0; transform: translateY(18px); }
 }
 </style>

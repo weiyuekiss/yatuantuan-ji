@@ -331,7 +331,244 @@ onBeforeUnmount(() => {
       <span class="ins-status-bar">Message...</span>
     </div>
 
-    <!-- 4×2 INS 双照片：两张照片并排，中间一个圆形时间 -->
+    <!-- 2×2 INS 拍立得照片：经典白色留底拍立得相框与手写标语 -->
+    <div v-else-if="type === 'ins-polaroid-frame'" class="ins-polaroid-frame">
+      <button class="ins-polaroid-hit" type="button" aria-label="更换照片" @click.stop="emit('custom-action', { key: 'photo', title: '设置照片', eyebrow: 'PHOTO' })">
+        <img v-if="data.photo" :src="data.photo" alt="" draggable="false" />
+        <span v-else class="ins-photo-empty"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="3" /><circle cx="8.5" cy="8.5" r="1.5" /><path d="M21 15l-5-5L5 21" /></svg></span>
+      </button>
+      <button class="ins-polaroid-caption" type="button" aria-label="修改文字" @click.stop="emit('custom-action', { key: 'label', title: '修改标题', eyebrow: 'LABEL', kind: 'text' })">
+        {{ data.label || 'MOMENT' }}
+      </button>
+    </div>
+
+    <!-- 2×2 INS 爱心相框：爱心徽章相片，甜系质感 -->
+    <div v-else-if="type === 'ins-heart-photo'" class="ins-heart-photo">
+      <button class="ins-heart-hit" type="button" aria-label="更换照片" @click.stop="emit('custom-action', { key: 'photo', title: '设置照片', eyebrow: 'PHOTO' })">
+        <img v-if="data.photo" :src="data.photo" alt="" draggable="false" />
+        <span v-else class="ins-photo-empty"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z" /></svg></span>
+      </button>
+      <span class="ins-heart-sub">{{ data.tag || 'FAVORITE' }}</span>
+    </div>
+
+    <!-- 2×2 INS 胶片画幅：35mm复古胶片齿孔与编号画幅 -->
+    <div v-else-if="type === 'ins-cinema-slide'" class="ins-cinema-slide">
+      <div class="ins-cinema-sprockets"><i></i><i></i><i></i><i></i></div>
+      <button class="ins-cinema-hit" type="button" aria-label="更换照片" @click.stop="emit('custom-action', { key: 'photo', title: '设置照片', eyebrow: 'PHOTO' })">
+        <img v-if="data.photo" :src="data.photo" alt="" draggable="false" />
+        <span v-else class="ins-photo-empty"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3.2" /><path d="M9 3H4a1 1 0 0 0-1 1v16a1 1 0 0 0 1 1h16a1 1 0 0 0 1-1V4a1 1 0 0 0-1-1h-5l-1.5-2h-5L9 3z" /></svg></span>
+      </button>
+      <div class="ins-cinema-footer">
+        <span>FILM · NO.24</span>
+        <span class="ins-cinema-exp">36 EXP</span>
+      </div>
+    </div>
+
+    <!-- 2×2 INS 歌单相片：正方形专辑封面+播放条 -->
+    <div v-else-if="type === 'ins-music-memory'" class="ins-music-memory">
+      <button class="ins-music-hit" type="button" aria-label="更换专辑照片" @click.stop="emit('custom-action', { key: 'photo', title: '设置封面照片', eyebrow: 'PHOTO' })">
+        <img v-if="data.photo" :src="data.photo" alt="" draggable="false" />
+        <span v-else class="ins-photo-empty"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18V5l12-2v13" /><circle cx="6" cy="18" r="3" /><circle cx="18" cy="16" r="3" /></svg></span>
+      </button>
+      <div class="ins-music-bar">
+        <div class="ins-music-meta">
+          <span class="ins-music-title">{{ data.song || 'Track 01' }}</span>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><polygon points="5 3 19 12 5 21 5 3" /></svg>
+        </div>
+        <div class="ins-music-progress"><i style="width: 45%;"></i></div>
+      </div>
+    </div>
+
+    <!-- 2×2 INS 邮票相框：锯齿相框与航空邮戳 -->
+    <div v-else-if="type === 'ins-stamp-photo'" class="ins-stamp-photo">
+      <div class="ins-stamp-border">
+        <button class="ins-stamp-hit" type="button" aria-label="更换邮票照片" @click.stop="emit('custom-action', { key: 'photo', title: '设置照片', eyebrow: 'PHOTO' })">
+          <img v-if="data.photo" :src="data.photo" alt="" draggable="false" />
+          <span v-else class="ins-photo-empty"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 16l4.586-4.586a2 2 0 0 1 2.828 0L16 16m-2-2l1.586-1.586a2 2 0 0 1 2.828 0L20 14m-6-6h.01M6 20h12a2 2 0 0 0 2-2V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2z" /></svg></span>
+        </button>
+      </div>
+      <div class="ins-stamp-badge">AIR MAIL</div>
+    </div>
+
+    <!-- 2×2 INS 拱门画窗 -->
+    <div v-else-if="type === 'ins-arch-window'" class="ins-arch-window">
+      <button class="ins-arch-hit" type="button" aria-label="更换拱门照片" @click.stop="emit('custom-action', { key: 'photo', title: '设置照片', kind: 'image' })">
+        <img v-if="data.photo" :src="data.photo" alt="" draggable="false" />
+        <span v-else class="ins-photo-empty">
+          <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 2a8 8 0 0 0-8 8v12h16V10a8 8 0 0 0-8-8z" /></svg>
+        </span>
+      </button>
+      <div class="ins-arch-meta">
+        <span class="ins-arch-loc">{{ data.loc || '48°51\'N · PARIS' }}</span>
+        <span class="ins-arch-tag">{{ data.tag || 'ARCH' }}</span>
+      </div>
+    </div>
+
+    <!-- 2×2 INS 唱片留声 -->
+    <div v-else-if="type === 'ins-floating-disc'" class="ins-floating-disc">
+      <div class="ins-disc-vinyl">
+        <button class="ins-disc-center" type="button" aria-label="更换唱片照片" @click.stop="emit('custom-action', { key: 'photo', title: '设置唱片封面', kind: 'image' })">
+          <img v-if="data.photo" :src="data.photo" alt="" draggable="false" />
+          <span v-else class="ins-disc-empty">
+            <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="9" /><circle cx="12" cy="12" r="3" /></svg>
+          </span>
+          <i class="ins-spindle"></i>
+        </button>
+      </div>
+      <div class="ins-disc-arm">
+        <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8"><line x1="21" y1="3" x2="13" y2="13" /><circle cx="21" cy="3" r="2" /><rect x="10" y="12" width="4" height="6" rx="1" transform="rotate(-30 12 15)" /></svg>
+      </div>
+    </div>
+
+    <!-- 2×2 INS 胶卷双格 -->
+    <div v-else-if="type === 'ins-film-roll'" class="ins-film-roll">
+      <div class="ins-film-sprocket-col"><i></i><i></i><i></i><i></i><i></i></div>
+      <div class="ins-film-frames">
+        <button class="ins-film-frame" type="button" aria-label="更换第一格照片" @click.stop="emit('custom-action', { key: 'photo', title: '设置第一格照片', kind: 'image' })">
+          <img v-if="data.photo" :src="data.photo" alt="" draggable="false" />
+          <span v-else class="ins-photo-empty"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="3" width="18" height="18" rx="2" /><circle cx="8.5" cy="8.5" r="1.5" /><path d="M21 15l-5-5L5 21" /></svg></span>
+          <span class="ins-film-idx">12A</span>
+        </button>
+        <button class="ins-film-frame" type="button" aria-label="更换第二格照片" @click.stop="emit('custom-action', { key: 'photo2', title: '设置第二格照片', kind: 'image' })">
+          <img v-if="data.photo2" :src="data.photo2" alt="" draggable="false" />
+          <span v-else class="ins-photo-empty"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="3" width="18" height="18" rx="2" /><circle cx="8.5" cy="8.5" r="1.5" /><path d="M21 15l-5-5L5 21" /></svg></span>
+          <span class="ins-film-idx">13A</span>
+        </button>
+      </div>
+      <div class="ins-film-sprocket-col"><i></i><i></i><i></i><i></i><i></i></div>
+    </div>
+
+    <!-- 2×2 INS 浮空花语 -->
+    <div v-else-if="type === 'ins-quote-bloom'" class="ins-quote-bloom">
+      <div class="ins-bloom-icon">
+        <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M12 21a9 9 0 0 0 9-9c0-4.97-4.03-9-9-9S3 7.03 3 12" />
+          <path d="M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z" />
+          <path d="M12 3v3m0 12v3M3 12h3m12 0h3" />
+        </svg>
+      </div>
+      <button class="ins-bloom-text" type="button" aria-label="修改诗意短语" @click.stop="emit('custom-action', { key: 'quote', title: '修改诗句文案', kind: 'text' })">
+        {{ data.quote || 'Collect moments, not things.' }}
+      </button>
+      <div class="ins-bloom-footer">
+        <span class="ins-bloom-author">{{ data.author || 'MOMENT' }}</span>
+        <span class="ins-bloom-date">{{ monthEn }} {{ day }}</span>
+      </div>
+    </div>
+
+    <!-- 2×2 INS 极简罗盘 -->
+    <div v-else-if="type === 'ins-circle-compass'" class="ins-circle-compass">
+      <div class="ins-compass-dial">
+        <span class="compass-n">N</span>
+        <span class="compass-e">E</span>
+        <span class="compass-s">S</span>
+        <span class="compass-w">W</span>
+        <div class="ins-compass-needle" :style="{ transform: `rotate(${hourDeg}deg)` }">
+          <i class="needle-north"></i>
+          <i class="needle-south"></i>
+        </div>
+        <div class="ins-compass-center">
+          <span class="compass-time">{{ hh }}:{{ mm }}</span>
+          <span class="compass-coord">{{ data.coord || '31°14\'N' }}</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- 2×2 INS 折角相纸 -->
+    <div v-else-if="type === 'ins-folded-corner'" class="ins-folded-corner">
+      <button class="ins-folded-hit" type="button" aria-label="更换折角相片" @click.stop="emit('custom-action', { key: 'photo', title: '设置照片', kind: 'image' })">
+        <img v-if="data.photo" :src="data.photo" alt="" draggable="false" />
+        <span v-else class="ins-photo-empty"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="3" width="18" height="18" rx="2" /><circle cx="8.5" cy="8.5" r="1.5" /><path d="M21 15l-5-5L5 21" /></svg></span>
+        <div class="ins-fold-triangle"></div>
+      </button>
+      <div class="ins-clip-svg">
+        <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48" /></svg>
+      </div>
+    </div>
+
+    <!-- 2×2 INS 声波音律 -->
+    <div v-else-if="type === 'ins-waveform-player'" class="ins-waveform-player">
+      <div class="ins-wave-head">
+        <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 18V5l12-2v13" /><circle cx="6" cy="18" r="3" /><circle cx="18" cy="16" r="3" /></svg>
+        <button class="ins-wave-title" type="button" @click.stop="emit('custom-action', { key: 'song', title: '修改歌曲名', kind: 'text' })">
+          {{ data.song || 'Acoustic Soul' }}
+        </button>
+      </div>
+      <div class="ins-wave-bars">
+        <i style="animation-delay: 0s;"></i>
+        <i style="animation-delay: 0.2s;"></i>
+        <i style="animation-delay: 0.4s;"></i>
+        <i style="animation-delay: 0.1s;"></i>
+        <i style="animation-delay: 0.5s;"></i>
+        <i style="animation-delay: 0.3s;"></i>
+        <i style="animation-delay: 0.6s;"></i>
+        <i style="animation-delay: 0.25s;"></i>
+        <i style="animation-delay: 0.45s;"></i>
+      </div>
+      <div class="ins-wave-foot">
+        <span>01:42</span>
+        <span class="ins-wave-play">
+          <svg viewBox="0 0 24 24" aria-hidden="true" fill="currentColor"><polygon points="5 3 19 12 5 21 5 3" /></svg>
+        </span>
+        <span>03:35</span>
+      </div>
+    </div>
+
+    <!-- 2×2 INS 莫比双环 -->
+    <div v-else-if="type === 'ins-dual-ring'" class="ins-dual-ring">
+      <button class="ins-ring-photo" type="button" aria-label="更换双环照片" @click.stop="emit('custom-action', { key: 'photo', title: '设置照片', kind: 'image' })">
+        <img v-if="data.photo" :src="data.photo" alt="" draggable="false" />
+        <span v-else class="ins-photo-empty"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="8" /><path d="M12 8v8m-4-4h8" /></svg></span>
+      </button>
+      <div class="ins-ring-info">
+        <span class="ins-ring-date">{{ day }}</span>
+        <span class="ins-ring-week">{{ weekEn }}</span>
+        <span class="ins-ring-icon">
+          <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="5" /><line x1="12" y1="1" x2="12" y2="3" /><line x1="12" y1="21" x2="12" y2="23" /><line x1="4.22" y1="4.22" x2="5.64" y2="5.64" /><line x1="18.36" y1="18.36" x2="19.78" y2="19.78" /><line x1="1" y1="12" x2="3" y2="12" /><line x1="21" y1="12" x2="23" y2="12" /><line x1="4.22" y1="19.78" x2="5.64" y2="18.36" /><line x1="18.36" y1="5.64" x2="19.78" y2="4.22" /></svg>
+        </span>
+      </div>
+    </div>
+
+    <!-- 2×2 INS 留白小票 -->
+    <div v-else-if="type === 'ins-receipt-ticket'" class="ins-receipt-ticket">
+      <div class="ins-ticket-top">
+        <span class="ins-ticket-title">{{ data.title || 'DAILY MEMO' }}</span>
+        <span class="ins-ticket-no">NO. 0824</span>
+      </div>
+      <div class="ins-ticket-mid">
+        <button class="ins-ticket-thumb" type="button" aria-label="更换小票照片" @click.stop="emit('custom-action', { key: 'photo', title: '设置小票照片', kind: 'image' })">
+          <img v-if="data.photo" :src="data.photo" alt="" draggable="false" />
+          <span v-else class="ins-photo-empty"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="3" /><rect x="3" y="3" width="18" height="18" rx="2" /></svg></span>
+        </button>
+        <div class="ins-ticket-lines">
+          <span>1 × ESPRESSO</span>
+          <span>1 × SUNSHINE</span>
+          <span class="ins-ticket-time">{{ hh }}:{{ mm }}</span>
+        </div>
+      </div>
+      <div class="ins-ticket-barcode">
+        <svg viewBox="0 0 100 12" preserveAspectRatio="none" aria-hidden="true"><line x1="2" y1="0" x2="2" y2="12" stroke="currentColor" stroke-width="2"/><line x1="8" y1="0" x2="8" y2="12" stroke="currentColor" stroke-width="3"/><line x1="14" y1="0" x2="14" y2="12" stroke="currentColor" stroke-width="1"/><line x1="20" y1="0" x2="20" y2="12" stroke="currentColor" stroke-width="4"/><line x1="28" y1="0" x2="28" y2="12" stroke="currentColor" stroke-width="2"/><line x1="34" y1="0" x2="34" y2="12" stroke="currentColor" stroke-width="1"/><line x1="40" y1="0" x2="40" y2="12" stroke="currentColor" stroke-width="3"/><line x1="48" y1="0" x2="48" y2="12" stroke="currentColor" stroke-width="2"/><line x1="56" y1="0" x2="56" y2="12" stroke="currentColor" stroke-width="4"/><line x1="64" y1="0" x2="64" y2="12" stroke="currentColor" stroke-width="1"/><line x1="72" y1="0" x2="72" y2="12" stroke="currentColor" stroke-width="3"/><line x1="80" y1="0" x2="80" y2="12" stroke="currentColor" stroke-width="2"/><line x1="88" y1="0" x2="88" y2="12" stroke="currentColor" stroke-width="4"/><line x1="96" y1="0" x2="96" y2="12" stroke="currentColor" stroke-width="2"/></svg>
+      </div>
+    </div>
+
+    <!-- 2×2 INS 极简星轨 -->
+    <div v-else-if="type === 'ins-minimal-orbit'" class="ins-minimal-orbit">
+      <svg class="ins-orbit-paths" viewBox="0 0 100 100" aria-hidden="true">
+        <circle cx="50" cy="50" r="42" fill="none" stroke="currentColor" stroke-width="1" stroke-dasharray="3 3" opacity="0.35" />
+        <circle cx="50" cy="50" r="28" fill="none" stroke="currentColor" stroke-width="1" opacity="0.45" />
+        <circle cx="50" cy="50" r="14" fill="none" stroke="currentColor" stroke-width="1" stroke-dasharray="2 2" opacity="0.3" />
+        <circle cx="50" cy="50" r="3.5" fill="currentColor" opacity="0.9" />
+      </svg>
+      <button class="ins-orbit-planet" type="button" aria-label="更换星轨照片" @click.stop="emit('custom-action', { key: 'photo', title: '设置星球照片', kind: 'image' })">
+        <img v-if="data.photo" :src="data.photo" alt="" draggable="false" />
+        <span v-else class="ins-planet-empty"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" /><ellipse cx="12" cy="12" rx="10" ry="4" transform="rotate(-30 12 12)" fill="none" stroke="currentColor" stroke-width="1.8" /></svg></span>
+      </button>
+      <div class="ins-orbit-tag">
+        <span>ORBIT · 365</span>
+      </div>
+    </div>
+
+    <!-- 4×2 INS 双照片：两张照片并排，中间一个圆形时间或自定义图片 -->
     <div v-else-if="type === 'ins-dual-photo'" class="ins-dual-photo">
       <button class="ins-dual-hit" type="button" aria-label="更换第一张照片" @click.stop="emit('custom-action', { key: 'photo', title: '设置第一张照片', eyebrow: 'PHOTO' })">
         <img v-if="data.photo" :src="data.photo" alt="" draggable="false" />
@@ -341,7 +578,15 @@ onBeforeUnmount(() => {
         <img v-if="data.photo2" :src="data.photo2" alt="" draggable="false" />
         <span v-else class="ins-photo-empty">＋</span>
       </button>
-      <span class="ins-dual-time">{{ hh }}:{{ mm }}</span>
+      <button
+        class="ins-dual-center"
+        type="button"
+        aria-label="设置中间图片"
+        @click.stop="emit('custom-action', { key: 'centerPhoto', title: '设置中间图片', eyebrow: 'CENTER PHOTO' })"
+      >
+        <img v-if="data.centerPhoto" :src="data.centerPhoto" alt="" draggable="false" />
+        <span v-else class="ins-dual-time">{{ hh }}:{{ mm }}</span>
+      </button>
     </div>
 
     <!-- 2×2 INS 透明天气：日期、温度可点击修改 -->
@@ -1783,7 +2028,56 @@ onBeforeUnmount(() => {
 /* 4×2 双照片 */
 .ins-dual-photo{position:relative;gap:4%;padding:7%;box-sizing:border-box}
 .ins-dual-hit{flex:1;height:100%;border-radius:16px}
-.ins-dual-time{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:34%;aspect-ratio:1;display:grid;place-items:center;border-radius:50%;background:rgba(255,255,255,.9);color:#2b2b2b;text-shadow:none;font-size:clamp(10px,3vw,14px);font-weight:500;box-shadow:0 2px 10px rgba(0,0,0,.12);pointer-events:none}
+.ins-dual-time{color:#2b2b2b;text-shadow:none;font-size:clamp(10px,3vw,14px);font-weight:500}
+.ins-dual-center{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:34%;aspect-ratio:1;display:grid;place-items:center;border-radius:50%;background:rgba(255,255,255,.94);box-shadow:0 2px 10px rgba(0,0,0,.12);border:0;padding:0;overflow:hidden;cursor:pointer}
+.ins-dual-center img{width:100%;height:100%;object-fit:cover;pointer-events:none}
+
+/* 2×2 拍立得照片 */
+.ins-polaroid-frame{display:flex;flex-direction:column;align-items:center;justify-content:space-between;box-sizing:border-box;padding:6% 6% 7%;background:rgba(255,255,255,.85);border-radius:18px;box-shadow:0 4px 14px rgba(0,0,0,.06);gap:5px}
+.ins-polaroid-hit{position:relative;display:block;width:100%;flex:1;min-height:0;border-radius:12px;overflow:hidden;border:0;padding:0;background:#ebebee;cursor:pointer}
+.ins-polaroid-hit img{position:absolute;top:0;left:0;width:100%;height:100%;object-fit:cover;display:block;pointer-events:none}
+.ins-polaroid-hit .ins-photo-empty{position:absolute;inset:0;display:grid;place-items:center}
+.ins-polaroid-hit svg{width:32%;height:32%;stroke:#8e8e93;fill:none;stroke-width:1.6}
+.ins-polaroid-caption{flex:none;border:0;background:none;color:var(--desktop-text-strong,#2c2c2e);font-size:clamp(9px,2.5vw,11px);font-weight:600;letter-spacing:.12em;padding:2px 0 0;cursor:pointer;max-width:92%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+
+/* 2×2 爱心相框 */
+.ins-heart-photo{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8%;padding:8%;box-sizing:border-box}
+.ins-heart-hit{position:relative;display:block;width:72%;aspect-ratio:1;border-radius:50%;border:2.5px solid rgba(255,255,255,.95);box-shadow:0 4px 12px rgba(0,0,0,.08);background:#ebebee;overflow:hidden;padding:0;cursor:pointer}
+.ins-heart-hit img{position:absolute;top:0;left:0;width:100%;height:100%;object-fit:cover;display:block;pointer-events:none}
+.ins-heart-hit .ins-photo-empty{position:absolute;inset:0;display:grid;place-items:center}
+.ins-heart-hit svg{width:38%;height:38%;fill:#ffb6c1;stroke:none}
+.ins-heart-sub{font-size:clamp(8px,2.3vw,10px);font-weight:600;letter-spacing:.16em;color:var(--desktop-text-muted,#8e8e93)}
+
+/* 2×2 胶片画幅 */
+.ins-cinema-slide{display:flex;flex-direction:column;justify-content:space-between;padding:6% 6% 7%;box-sizing:border-box;background:rgba(28,28,30,.9);border-radius:18px;color:#fff;gap:6px}
+.ins-cinema-sprockets{display:flex;justify-content:space-between;padding:0 3px;flex:none}
+.ins-cinema-sprockets i{width:8px;height:5px;border-radius:2px;background:rgba(255,255,255,.35);display:block}
+.ins-cinema-hit{position:relative;display:block;width:100%;flex:1;min-height:0;border-radius:7px;background:#2a2a2e;overflow:hidden;border:0;padding:0;cursor:pointer}
+.ins-cinema-hit img{position:absolute;top:0;left:0;width:100%;height:100%;object-fit:cover;display:block;pointer-events:none}
+.ins-cinema-hit .ins-photo-empty{position:absolute;inset:0;display:grid;place-items:center}
+.ins-cinema-hit svg{width:28%;height:28%;stroke:rgba(255,255,255,.5);fill:none;stroke-width:1.6}
+.ins-cinema-footer{display:flex;justify-content:space-between;font-size:clamp(8px,2vw,10px);letter-spacing:.08em;color:rgba(255,255,255,.65);flex:none}
+
+/* 2×2 歌单相片 */
+.ins-music-memory{display:flex;flex-direction:column;justify-content:space-between;padding:6% 6% 7%;box-sizing:border-box;gap:6px}
+.ins-music-hit{position:relative;display:block;width:100%;flex:1;min-height:0;border-radius:13px;background:#ebebee;overflow:hidden;border:0;padding:0;cursor:pointer;box-shadow:0 3px 10px rgba(0,0,0,.06)}
+.ins-music-hit img{position:absolute;top:0;left:0;width:100%;height:100%;object-fit:cover;display:block;pointer-events:none}
+.ins-music-hit .ins-photo-empty{position:absolute;inset:0;display:grid;place-items:center}
+.ins-music-hit svg{width:32%;height:32%;stroke:#8e8e93;fill:none;stroke-width:1.6}
+.ins-music-bar{display:flex;flex-direction:column;gap:3px;padding:0 2px;flex:none}
+.ins-music-meta{display:flex;align-items:center;justify-content:space-between;font-size:clamp(9px,2.5vw,11px);font-weight:600;color:var(--desktop-text-strong,#1c1c1e)}
+.ins-music-meta svg{width:10px;height:10px;fill:currentColor}
+.ins-music-progress{width:100%;height:3px;border-radius:999px;background:rgba(150,150,158,.22);overflow:hidden}
+.ins-music-progress i{display:block;height:100%;background:var(--ios-label,#1c1c1e);border-radius:999px}
+
+/* 2×2 邮票相框 */
+.ins-stamp-photo{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6%;padding:8%;box-sizing:border-box}
+.ins-stamp-border{position:relative;width:82%;aspect-ratio:1;padding:6px;background:#fff;border-radius:12px;box-shadow:0 3px 12px rgba(0,0,0,.08);box-sizing:border-box;outline:1.5px dashed rgba(180,180,186,.6);outline-offset:-3px}
+.ins-stamp-hit{position:relative;display:block;width:100%;height:100%;border-radius:8px;background:#ebebee;overflow:hidden;border:0;padding:0;cursor:pointer}
+.ins-stamp-hit img{position:absolute;top:0;left:0;width:100%;height:100%;object-fit:cover;display:block;pointer-events:none}
+.ins-stamp-hit .ins-photo-empty{position:absolute;inset:0;display:grid;place-items:center}
+.ins-stamp-hit svg{width:35%;height:35%;stroke:#8e8e93;fill:none;stroke-width:1.6}
+.ins-stamp-badge{font-size:clamp(8px,2.2vw,9px);font-weight:700;letter-spacing:.16em;color:var(--desktop-text-muted,#8e8e93);text-transform:uppercase}
 
 /* ===== 第二批 INS 组件（10 个）：去掉白色卡片底 ===== */
 .ins-hit{display:grid;place-items:center;overflow:hidden;padding:0;border:0;border-radius:14px;background:#f1f1f2;cursor:pointer}
@@ -1947,5 +2241,671 @@ onBeforeUnmount(() => {
 .ins-cc-d{justify-self:center;width:24px;height:24px;display:grid;place-items:center;border-radius:50%;color:var(--desktop-text,#3a3a3e)}
 .ins-cc-d.on{background:rgba(150,150,158,.24);border:1.5px solid var(--desktop-text-strong,#2b2b2b);color:var(--desktop-text-strong,#2b2b2b);font-weight:600}
 
+/* 2×2 INS 拱门画窗 */
+.ins-arch-window {
+  box-sizing: border-box;
+  width: 100%;
+  height: 100%;
+  padding: 4% 6% 6%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
+  background: transparent;
+}
+.ins-arch-hit {
+  width: 100%;
+  flex: 1;
+  min-height: 0;
+  border: 0;
+  border-radius: 50% 50% 14px 14px / 38% 38% 14px 14px;
+  overflow: hidden;
+  background: rgba(150, 150, 158, 0.16);
+  position: relative;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.06);
+}
+.ins-arch-hit img {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.ins-arch-meta {
+  display: flex;
+  justify-content: space-between;
+  width: 100%;
+  padding: 6px 4px 0;
+  font-family: -apple-system, BlinkMacSystemFont, "Outfit", monospace;
+  font-size: clamp(8px, 2.5vw, 9.5px);
+  letter-spacing: 0.1em;
+  color: var(--desktop-text-muted, #71717a);
+}
+
+/* 2×2 INS 唱片留声 */
+.ins-floating-disc {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  display: grid;
+  place-items: center;
+  background: transparent;
+}
+.ins-disc-vinyl {
+  width: 88%;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: repeating-radial-gradient(circle at 50% 50%, #2b2c2f 0 1.2px, #1a1a1d 1.2px 2.4px, #35363a 2.4px 3.2px);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.18), inset 0 0 0 1px rgba(255, 255, 255, 0.12);
+  display: grid;
+  place-items: center;
+  animation: spin 16s linear infinite;
+}
+.ins-disc-center {
+  width: 44%;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  overflow: hidden;
+  position: relative;
+  border: 2.5px solid rgba(255, 255, 255, 0.9);
+  background: #f1f1f3;
+  padding: 0;
+  cursor: pointer;
+  box-shadow: inset 0 0 4px rgba(0, 0, 0, 0.15);
+}
+.ins-disc-center img {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.ins-disc-empty {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 100%;
+  color: #a1a1aa;
+}
+.ins-disc-empty svg {
+  width: 20px;
+  height: 20px;
+}
+.ins-spindle {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #27272a;
+  border: 1.5px solid #ffffff;
+  z-index: 2;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.3);
+}
+.ins-disc-arm {
+  position: absolute;
+  right: 6%;
+  top: 2%;
+  width: 28px;
+  height: 28px;
+  color: #71717a;
+  pointer-events: none;
+  filter: drop-shadow(0 2px 4px rgba(0, 0, 0, 0.18));
+}
+.ins-disc-arm svg {
+  width: 100%;
+  height: 100%;
+}
+
+/* 2×2 INS 胶卷双格 */
+.ins-film-roll {
+  box-sizing: border-box;
+  width: 100%;
+  height: 100%;
+  display: flex;
+  align-items: stretch;
+  background: rgba(24, 24, 27, 0.78);
+  border-radius: 12px;
+  overflow: hidden;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.14);
+}
+.ins-film-sprocket-col {
+  width: 11%;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-around;
+  align-items: center;
+  padding: 6px 0;
+}
+.ins-film-sprocket-col i {
+  display: block;
+  width: 6px;
+  height: 8px;
+  border-radius: 2px;
+  background: rgba(255, 255, 255, 0.28);
+}
+.ins-film-frames {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 6px 2px;
+}
+.ins-film-frame {
+  flex: 1;
+  min-height: 0;
+  position: relative;
+  border: 0;
+  border-radius: 4px;
+  overflow: hidden;
+  background: #27272a;
+  padding: 0;
+  cursor: pointer;
+  display: grid;
+  place-items: center;
+}
+.ins-film-frame img {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.ins-film-idx {
+  position: absolute;
+  right: 4px;
+  bottom: 2px;
+  font-family: monospace;
+  font-size: 8px;
+  color: #e4e4e7;
+  text-shadow: 0 1px 2px rgba(0,0,0,0.8);
+  letter-spacing: 0.05em;
+  pointer-events: none;
+}
+
+/* 2×2 INS 浮空花语 */
+.ins-quote-bloom {
+  box-sizing: border-box;
+  width: 100%;
+  height: 100%;
+  padding: 8% 8% 6%;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  background: transparent;
+}
+.ins-bloom-icon {
+  width: 24px;
+  height: 24px;
+  color: var(--desktop-text-strong, #2b2b2b);
+}
+.ins-bloom-icon svg {
+  width: 100%;
+  height: 100%;
+}
+.ins-bloom-text {
+  border: 0;
+  background: none;
+  padding: 0;
+  text-align: left;
+  font-family: Georgia, "Times New Roman", serif;
+  font-style: italic;
+  font-size: clamp(12px, 3.8vw, 15px);
+  line-height: 1.45;
+  color: var(--desktop-text-strong, #2b2b2b);
+  cursor: pointer;
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+}
+.ins-bloom-footer {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  font-size: clamp(8px, 2.4vw, 9.5px);
+  letter-spacing: 0.1em;
+  color: var(--desktop-text-muted, #71717a);
+  font-family: monospace;
+}
+
+/* 2×2 INS 极简罗盘 */
+.ins-circle-compass {
+  box-sizing: border-box;
+  width: 100%;
+  height: 100%;
+  display: grid;
+  place-items: center;
+  background: transparent;
+}
+.ins-compass-dial {
+  position: relative;
+  width: 86%;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  border: 1px dashed rgba(150, 150, 158, 0.4);
+  display: grid;
+  place-items: center;
+  box-shadow: inset 0 0 16px rgba(150, 150, 158, 0.06);
+}
+.compass-n, .compass-e, .compass-s, .compass-w {
+  position: absolute;
+  font-size: 8px;
+  font-weight: 600;
+  font-family: monospace;
+  color: var(--desktop-text-muted, #71717a);
+}
+.compass-n { top: 4px; left: 50%; transform: translateX(-50%); color: #e11d48; }
+.compass-s { bottom: 4px; left: 50%; transform: translateX(-50%); }
+.compass-w { left: 4px; top: 50%; transform: translateY(-50%); }
+.compass-e { right: 4px; top: 50%; transform: translateY(-50%); }
+.ins-compass-needle {
+  position: absolute;
+  width: 4px;
+  height: 52%;
+  display: flex;
+  flex-direction: column;
+  transition: transform 0.6s cubic-bezier(0.2, 0.8, 0.2, 1);
+  pointer-events: none;
+}
+.needle-north {
+  flex: 1;
+  background: #e11d48;
+  clip-path: polygon(50% 0%, 0% 100%, 100% 100%);
+}
+.needle-south {
+  flex: 1;
+  background: #71717a;
+  clip-path: polygon(0% 0%, 100% 0%, 50% 100%);
+}
+.ins-compass-center {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 4px 8px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.7);
+  -webkit-backdrop-filter: blur(8px);
+  backdrop-filter: blur(8px);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.06);
+}
+.compass-time {
+  font-size: 13px;
+  font-weight: 500;
+  font-family: -apple-system, BlinkMacSystemFont, "Outfit", sans-serif;
+  color: var(--desktop-text-strong, #2b2b2b);
+  line-height: 1.1;
+}
+.compass-coord {
+  font-size: 7.5px;
+  font-family: monospace;
+  color: var(--desktop-text-muted, #71717a);
+}
+
+/* 2×2 INS 折角相纸 */
+.ins-folded-corner {
+  box-sizing: border-box;
+  width: 100%;
+  height: 100%;
+  padding: 6% 6% 6%;
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: transparent;
+}
+.ins-folded-hit {
+  position: relative;
+  width: 88%;
+  height: 88%;
+  border: 0;
+  padding: 0;
+  border-radius: 12px;
+  overflow: hidden;
+  background: #f1f1f3;
+  cursor: pointer;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.1);
+  display: grid;
+  place-items: center;
+}
+.ins-folded-hit img {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.ins-fold-triangle {
+  position: absolute;
+  top: 0;
+  right: 0;
+  width: 22px;
+  height: 22px;
+  background: linear-gradient(135deg, rgba(230,230,234,0.95) 50%, transparent 50%);
+  border-bottom-left-radius: 4px;
+  box-shadow: -2px 2px 4px rgba(0, 0, 0, 0.14);
+}
+.ins-clip-svg {
+  position: absolute;
+  top: 1%;
+  left: 32%;
+  width: 24px;
+  height: 24px;
+  color: #71717a;
+  transform: rotate(-15deg);
+  pointer-events: none;
+  filter: drop-shadow(0 2px 4px rgba(0,0,0,0.2));
+}
+.ins-clip-svg svg {
+  width: 100%;
+  height: 100%;
+}
+
+/* 2×2 INS 声波音律 */
+.ins-waveform-player {
+  box-sizing: border-box;
+  width: 100%;
+  height: 100%;
+  padding: 8% 8% 7%;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  background: transparent;
+}
+.ins-wave-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--desktop-text-strong, #2b2b2b);
+}
+.ins-wave-head svg {
+  width: 14px;
+  height: 14px;
+  flex-shrink: 0;
+}
+.ins-wave-title {
+  border: 0;
+  background: none;
+  padding: 0;
+  font: inherit;
+  font-size: clamp(10px, 3.2vw, 13px);
+  font-weight: 500;
+  color: var(--desktop-text-strong, #2b2b2b);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  cursor: pointer;
+}
+.ins-wave-bars {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  height: 38%;
+}
+.ins-wave-bars i {
+  display: block;
+  width: 3.5px;
+  height: 100%;
+  border-radius: 999px;
+  background: var(--desktop-text-strong, #2b2b2b);
+  animation: wavePulse 1.2s ease-in-out infinite alternate;
+}
+@keyframes wavePulse {
+  0% { transform: scaleY(0.18); opacity: 0.35; }
+  100% { transform: scaleY(0.95); opacity: 0.95; }
+}
+.ins-wave-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-family: monospace;
+  font-size: 9px;
+  color: var(--desktop-text-muted, #71717a);
+}
+.ins-wave-play {
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: var(--desktop-text-strong, #2b2b2b);
+  color: #ffffff;
+  display: grid;
+  place-items: center;
+}
+.ins-wave-play svg {
+  width: 8px;
+  height: 8px;
+  margin-left: 1px;
+}
+
+/* 2×2 INS 莫比双环 */
+.ins-dual-ring {
+  box-sizing: border-box;
+  width: 100%;
+  height: 100%;
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: transparent;
+}
+.ins-ring-photo {
+  width: 60%;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  overflow: hidden;
+  border: 2px solid rgba(255, 255, 255, 0.85);
+  background: #f1f1f3;
+  padding: 0;
+  position: absolute;
+  left: 6%;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.1);
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  z-index: 1;
+}
+.ins-ring-photo img {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.ins-ring-info {
+  width: 58%;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  border: 1.5px solid rgba(255, 255, 255, 0.9);
+  background: rgba(255, 255, 255, 0.65);
+  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
+  position: absolute;
+  right: 6%;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.08);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1px;
+  z-index: 2;
+}
+.ins-ring-date {
+  font-size: 18px;
+  font-weight: 600;
+  font-family: -apple-system, BlinkMacSystemFont, "Outfit", sans-serif;
+  color: var(--desktop-text-strong, #2b2b2b);
+  line-height: 1;
+}
+.ins-ring-week {
+  font-size: 8px;
+  letter-spacing: 0.1em;
+  font-weight: 500;
+  color: var(--desktop-text-muted, #71717a);
+  font-family: monospace;
+}
+.ins-ring-icon {
+  width: 12px;
+  height: 12px;
+  color: var(--desktop-text, #3a3a3e);
+  margin-top: 1px;
+}
+.ins-ring-icon svg {
+  width: 100%;
+  height: 100%;
+}
+
+/* 2×2 INS 留白小票 */
+.ins-receipt-ticket {
+  box-sizing: border-box;
+  width: 100%;
+  height: 100%;
+  padding: 8% 8% 7%;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  background: rgba(255, 255, 255, 0.88);
+  -webkit-backdrop-filter: blur(10px);
+  backdrop-filter: blur(10px);
+  border-radius: 14px;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.06);
+  font-family: -apple-system, BlinkMacSystemFont, monospace;
+}
+.ins-ticket-top {
+  display: flex;
+  justify-content: space-between;
+  font-size: 8px;
+  letter-spacing: 0.08em;
+  color: #71717a;
+  border-bottom: 1px dashed #d4d4d8;
+  padding-bottom: 4px;
+}
+.ins-ticket-mid {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: 1;
+  min-height: 0;
+  padding: 4px 0;
+}
+.ins-ticket-thumb {
+  width: 38%;
+  aspect-ratio: 1;
+  border: 0;
+  border-radius: 6px;
+  overflow: hidden;
+  background: #f1f1f3;
+  padding: 0;
+  position: relative;
+  cursor: pointer;
+  flex-shrink: 0;
+  display: grid;
+  place-items: center;
+}
+.ins-ticket-thumb img {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.ins-ticket-lines {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 8px;
+  color: #27272a;
+}
+.ins-ticket-time {
+  color: #a1a1aa;
+  font-size: 7.5px;
+}
+.ins-ticket-barcode {
+  height: 12px;
+  color: #27272a;
+  opacity: 0.8;
+  overflow: hidden;
+}
+.ins-ticket-barcode svg {
+  width: 100%;
+  height: 100%;
+}
+
+/* 2×2 INS 极简星轨 */
+.ins-minimal-orbit {
+  box-sizing: border-box;
+  width: 100%;
+  height: 100%;
+  position: relative;
+  display: grid;
+  place-items: center;
+  background: transparent;
+  color: var(--desktop-text-strong, #2b2b2b);
+}
+.ins-orbit-paths {
+  position: absolute;
+  width: 90%;
+  height: 90%;
+  pointer-events: none;
+}
+.ins-orbit-planet {
+  position: absolute;
+  top: 14%;
+  right: 14%;
+  width: 38%;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  border: 2px solid rgba(255, 255, 255, 0.9);
+  background: #f1f1f3;
+  overflow: hidden;
+  padding: 0;
+  cursor: pointer;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.12);
+  display: grid;
+  place-items: center;
+  z-index: 2;
+}
+.ins-orbit-planet img {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.ins-planet-empty {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 100%;
+  color: #a1a1aa;
+}
+.ins-planet-empty svg {
+  width: 20px;
+  height: 20px;
+}
+.ins-orbit-tag {
+  position: absolute;
+  bottom: 8%;
+  font-family: monospace;
+  font-size: 8px;
+  letter-spacing: 0.12em;
+  color: var(--desktop-text-muted, #71717a);
+  pointer-events: none;
+}
 </style>
 

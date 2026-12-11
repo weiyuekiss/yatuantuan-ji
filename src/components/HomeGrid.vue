@@ -105,6 +105,7 @@ function onAreaPointerUp(e) {
   }
 }
 function onAreaClickCapture(e) {
+  if (e.target.closest('.remove, .confirm-mask, .confirm-sheet')) return
   if (Date.now() < suppressClickUntil) {
     e.stopPropagation()
     e.preventDefault()
@@ -169,6 +170,7 @@ function appMove(e, app) {
 function appUp(app) {
   clearTimeout(appPressTimer)
   if (appDrag.id === app.id) {
+    suppressClickUntil = Date.now() + 500
     if (appDrag.ok) { moveApp(app.id, appDrag.tx, appDrag.ty, appDrag.page); currentDesktopPage.value = appDrag.page }
     appDrag.id = null
   }
@@ -183,32 +185,43 @@ let pending = null
 let tapCandidate = false
 
 
-// 长按或拖动之后，随后那次 click 需要吞掉，否则会误触小组件里的换图按钮
+// 长按或拖动之后，随后那次 click 需要吞掉，彻底防止误触发小组件内部换图/自定义动作弹窗
 let widgetClickSuppress = false
+let suppressPhotoUntil = 0
+let widgetMoved = false
 
 function onPointerDown(e, w) {
-  const onControl = Boolean(e.target.closest('button, a, input, textarea, select, [data-widget-action]'))
-  // 编辑模式下点控件仍交给控件自己处理（如移除按钮）
-  if (onControl && editing.value) return
+  widgetMoved = false
   widgetClickSuppress = false
-  // 控件上不捕获指针，保证控件自己的 click 能正常触发；但长按依旧可以拖动
-  if (!onControl) e.currentTarget.setPointerCapture(e.pointerId)
-  pending = { w, x: e.clientX, y: e.clientY, el: e.currentTarget }
-  tapCandidate = !editing.value && !onControl
-  if (editing.value) return beginDrag()
-  pressTimer = setTimeout(() => {
-    tapCandidate = false
+
+  // 如果已经在编辑模式中，直接开始拖拽，绝不响应小组件内的按钮点击
+  if (editing.value) {
     widgetClickSuppress = true
+    suppressPhotoUntil = Date.now() + 800
+    pending = { w, x: e.clientX, y: e.clientY, el: e.currentTarget }
+    return beginDrag()
+  }
+
+  pending = { w, x: e.clientX, y: e.clientY, el: e.currentTarget }
+  tapCandidate = true
+  pressTimer = setTimeout(() => {
+    // 触发长按：进入编辑和拖动，立刻封锁照片弹窗
+    tapCandidate = false
+    widgetMoved = true
+    widgetClickSuppress = true
+    suppressPhotoUntil = Date.now() + 800
     editing.value = true
     beginDrag()
-  }, 450)
+  }, 380)
 }
 
 function onSlotClickCapture(e) {
-  if (!widgetClickSuppress) return
-  widgetClickSuppress = false
-  e.stopPropagation()
-  e.preventDefault()
+  if (e.target.closest('.remove')) return
+  if (widgetClickSuppress || Date.now() < suppressPhotoUntil || editing.value || widgetMoved) {
+    widgetClickSuppress = false
+    e.stopPropagation()
+    e.preventDefault()
+  }
 }
 
 function beginDrag() {
@@ -235,6 +248,8 @@ function onDocUp() {
   document.removeEventListener('pointercancel', onDocUp)
   cancelPress()
   clearEdgeTimer()
+  suppressPhotoUntil = Date.now() + 600
+  widgetClickSuppress = true
   if (drag.uid) {
     const moving = desktopWidgets.find((item) => item.uid === drag.uid)
     if (moving && drag.ok && pushAside(drag.uid, drag.tx, drag.ty, moving.w, moving.h, drag.page)) {
@@ -247,13 +262,19 @@ function onDocUp() {
 
 function onPointerMove(e, w) {
   if (drag.uid !== w.uid) {
-    // 长按等待中手指移动过多，视为普通滑动，取消长按
-    if (pending && Math.hypot(e.clientX - pending.x, e.clientY - pending.y) > 8) {
+    // 长按等待中手指移动超过 6px，视为开始滑动或拖动，取消点击候选并清除长按定时器
+    if (pending && Math.hypot(e.clientX - pending.x, e.clientY - pending.y) > 6) {
+      widgetMoved = true
       tapCandidate = false
+      suppressPhotoUntil = Date.now() + 600
+      widgetClickSuppress = true
       cancelPress()
     }
     return
   }
+  widgetMoved = true
+  suppressPhotoUntil = Date.now() + 600
+  widgetClickSuppress = true
   drag.dx = e.clientX - drag.startX
   drag.dy = e.clientY - drag.startY
   // 拖动距离换算成格子偏移，四舍五入吸附
@@ -265,18 +286,22 @@ function onPointerMove(e, w) {
 }
 
 function onPointerUp(e, w) {
-  const tapped = tapCandidate && pending && w
+  clearTimeout(pressTimer)
+  const isTap = tapCandidate && !widgetMoved && !editing.value && !widgetClickSuppress && Date.now() > suppressPhotoUntil
   tapCandidate = false
   cancelPress()
   clearEdgeTimer()
-  if (tapped) onWidgetTap(w)
   if (drag.uid) {
+    suppressPhotoUntil = Date.now() + 600
+    widgetClickSuppress = true
     const moving = desktopWidgets.find((item) => item.uid === drag.uid)
     if (moving && pushAside(drag.uid, drag.tx, drag.ty, moving.w, moving.h, drag.page)) {
       moveWidget(drag.uid, drag.tx, drag.ty, drag.page)
       currentDesktopPage.value = drag.page
     }
     drag.uid = null
+  } else if (isTap && w) {
+    onWidgetTap(w)
   }
 }
 
@@ -288,24 +313,30 @@ function cancelPress() {
 // ===== 图片 / 头像设置弹窗 =====
 const photoDialog = ref(null)
 function onWidgetTap(w) {
-  if (w.type === 'couple-day') {
-    photoDialog.value = { w, field: 'startDate', title: '设置在一起的日期', eyebrow: 'OUR DAY', kind: 'date' }
-  } else if (['polaroid', 'stamp', 'ig-card', 'film-strip'].includes(w.type)) {
-    photoDialog.value = { w, field: 'photo', title: '设置照片', eyebrow: 'PHOTO' }
-  } else if (w.type === 'music-disc') {
-    photoDialog.value = { w, field: 'cover', title: '设置歌曲封面', eyebrow: 'ALBUM ART' }
-  } else if (w.type === 'x-profile') {
-    photoDialog.value = { w, field: 'avatar', title: '设置头像', eyebrow: 'AVATAR' }
-  } else if (['profile-card', 'profile-card-clean'].includes(w.type)) {
-    photoDialog.value = { w, field: 'cover', title: '更换封面图', eyebrow: 'COVER' }
-  }
-}
-function onWidgetCustomAction(w, { key, title, eyebrow, kind }) {
-  if (key === 'startDate') {
-    photoDialog.value = { w, field: key, title: title || '设置在一起的日期', eyebrow: eyebrow || 'OUR DAY', kind: 'date' }
+  if (editing.value || drag.uid || appDrag.id || widgetMoved || widgetClickSuppress || Date.now() < suppressPhotoUntil) {
     return
   }
-  photoDialog.value = { w, field: key, title: title || '设置图片', eyebrow: eyebrow || 'IMAGE', kind: kind || 'image' }
+  if (w.type === 'couple-day') {
+    photoDialog.value = { w, field: 'startDate', title: '设置在一起的日期', kind: 'date' }
+  } else if (['polaroid', 'stamp', 'ig-card', 'film-strip', 'ins-polaroid-frame', 'ins-heart-photo', 'ins-cinema-slide', 'ins-music-memory', 'ins-stamp-photo', 'ins-arch-window', 'ins-floating-disc', 'ins-folded-corner', 'ins-dual-ring', 'ins-receipt-ticket', 'ins-minimal-orbit'].includes(w.type)) {
+    photoDialog.value = { w, field: 'photo', title: '设置照片', kind: 'image' }
+  } else if (w.type === 'music-disc') {
+    photoDialog.value = { w, field: 'cover', title: '设置歌曲封面', kind: 'image' }
+  } else if (w.type === 'x-profile') {
+    photoDialog.value = { w, field: 'avatar', title: '设置头像', kind: 'image' }
+  } else if (['profile-card', 'profile-card-clean'].includes(w.type)) {
+    photoDialog.value = { w, field: 'cover', title: '更换封面图', kind: 'image' }
+  }
+}
+function onWidgetCustomAction(w, { key, title, kind }) {
+  if (editing.value || drag.uid || appDrag.id || widgetMoved || widgetClickSuppress || Date.now() < suppressPhotoUntil) {
+    return
+  }
+  if (key === 'startDate') {
+    photoDialog.value = { w, field: key, title: title || '设置在一起的日期', kind: 'date' }
+    return
+  }
+  photoDialog.value = { w, field: key, title: title || '设置内容', kind: kind || 'image' }
 }
 function savePhoto(val) {
   if (photoDialog.value) {
@@ -313,6 +344,21 @@ function savePhoto(val) {
     updateWidgetData(w.uid, { [field]: val })
   }
   photoDialog.value = null
+}
+
+// ===== 确认删除小组件弹窗 =====
+const deleteConfirmDialog = ref(null)
+function confirmRemove(w) {
+  deleteConfirmDialog.value = w
+}
+function cancelRemove() {
+  deleteConfirmDialog.value = null
+}
+function doRemove() {
+  if (deleteConfirmDialog.value) {
+    removeWidget(deleteConfirmDialog.value.uid)
+    deleteConfirmDialog.value = null
+  }
 }
 
 const slotStyle = (w) => ({
@@ -337,8 +383,6 @@ const dragFloatY = computed(() => dragOrigin.y + drag.dy)
 <div v-if="dragging" class="drag-float" :style="{ left: `${dragFloatX}px`, top: `${dragFloatY}px`, width: `${dragging.w * cell}px`, height: `${dragging.h * cell}px` }">
   <WidgetView :type="dragging.type" :data="dragging.data" />
 </div>
-<div v-if="dragging" class="drop-hint" :class="{ bad: !drag.ok }" :style="{ gridColumn: `${drag.tx + 1} / span ${dragging.w}`, gridRow: `${drag.ty + 1} / span ${dragging.h}` }" />
-        <div v-if="appDragging" class="drop-hint app-drop-hint" :class="{ bad: !appDrag.ok }" :style="{ gridColumn: appDrag.tx + 1, gridRow: appDrag.ty + 1 }" />
 
       <div
         v-for="w in visibleWidgets"
@@ -357,10 +401,14 @@ const dragFloatY = computed(() => dragOrigin.y + drag.dy)
         <button
           v-if="editing && drag.uid !== w.uid"
           class="remove"
-          aria-label="移除"
+          type="button"
+          aria-label="移除小组件"
           @pointerdown.stop
-          @click="removeWidget(w.uid)"
-        >−</button>
+          @pointerup.stop
+          @click.stop="confirmRemove(w)"
+        >
+          <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><line x1="5" y1="12" x2="19" y2="12" /></svg>
+        </button>
       </div>
 
       <div
@@ -396,6 +444,33 @@ const dragFloatY = computed(() => dragOrigin.y + drag.dy)
       @save="savePhoto"
       @close="photoDialog = null"
     />
+
+    <!-- 确认删除小组件弹窗 -->
+    <Teleport to="body">
+      <div v-if="deleteConfirmDialog" class="confirm-mask" @click.self="cancelRemove">
+        <div class="confirm-sheet" role="dialog" aria-modal="true" aria-labelledby="del-dialog-title">
+          <div class="confirm-icon-box">
+            <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+              <circle cx="12" cy="12" r="10" />
+              <line x1="12" y1="8" x2="12" y2="12" />
+              <line x1="12" y1="16" x2="12.01" y2="16" />
+            </svg>
+          </div>
+
+          <h3 id="del-dialog-title" class="confirm-title">确认移除小组件？</h3>
+          <p class="confirm-desc">移除后小组件将从桌面清除，你仍可随时在美化中重新添加。</p>
+
+          <div class="confirm-actions">
+            <button class="confirm-capsule-btn cancel-btn" type="button" @click="cancelRemove">
+              取消
+            </button>
+            <button class="confirm-capsule-btn delete-btn" type="button" @click="doRemove">
+              确认移除
+            </button>
+          </div>
+        </div>
+      </div>
+    </Teleport>
   </section>
 </template>
 
@@ -460,6 +535,9 @@ const dragFloatY = computed(() => dragOrigin.y + drag.dy)
   min-width: 0;
   min-height: 0;
   touch-action: none;
+  outline: none;
+  -webkit-tap-highlight-color: transparent;
+  user-select: none;
 }
 .editing .widget-slot {
   animation: wiggle 0.3s ease-in-out infinite alternate;
@@ -474,33 +552,137 @@ const dragFloatY = computed(() => dragOrigin.y + drag.dy)
   to { rotate: 0.6deg; }
 }
 
-.drop-hint {
-  margin: calc(var(--cell) * 0.1);
-  border-radius: 22px;
-  border: 1.5px dashed #cfcfcf;
-  background: rgba(0, 0, 0, 0.03);
+/* 编辑模式下禁用小组件内部所有按钮点击，确保拖动顺畅，仅保留删除按钮 */
+.home-grid.editing .widget-slot :deep(button:not(.remove)),
+.home-grid.editing .widget-slot :deep(a),
+.home-grid.editing .widget-slot :deep([data-widget-action]) {
   pointer-events: none;
-}
-.app-drop-hint { z-index: 2; }
-.drop-hint.bad {
-  border-color: #8a8a8a;
-  background: rgba(0, 0, 0, 0.08);
 }
 
 .remove {
   position: absolute;
   top: 0;
   left: 0;
-  z-index: 2;
-  width: 22px;
-  height: 22px;
+  z-index: 10;
+  width: 26px;
+  height: 26px;
   border: none;
   border-radius: 50%;
-  background: #2b2b2b;
-  color: #fff;
-  font-size: 16px;
-  line-height: 22px;
+  background: #27272a;
+  color: #ffffff;
+  display: grid;
+  place-items: center;
   cursor: pointer;
+  pointer-events: auto !important;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.22);
+  transition: transform 0.15s ease, background 0.15s ease;
+}
+.remove:active {
+  transform: scale(0.9);
+  background: #e11d48;
+}
+.remove svg {
+  width: 13px;
+  height: 13px;
+  stroke: #ffffff;
+}
+
+/* 确认移除小组件弹窗 */
+.confirm-mask {
+  position: fixed;
+  inset: 0;
+  z-index: 200;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(0, 0, 0, 0.24);
+  -webkit-backdrop-filter: blur(8px);
+  backdrop-filter: blur(8px);
+  padding: 16px;
+  animation: confirmFade 0.2s ease;
+}
+.confirm-sheet {
+  width: 100%;
+  max-width: 300px;
+  padding: 24px 20px 20px;
+  border-radius: 26px;
+  background: #ffffff;
+  box-shadow: 0 12px 36px rgba(0, 0, 0, 0.08);
+  border: 1px solid rgba(0, 0, 0, 0.04);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  animation: confirmPop 0.24s cubic-bezier(0.18, 0.89, 0.32, 1.28);
+}
+.confirm-icon-box {
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  background: #fff1f2;
+  color: #e11d48;
+  display: grid;
+  place-items: center;
+  margin-bottom: 12px;
+}
+.confirm-icon-box svg {
+  width: 24px;
+  height: 24px;
+}
+.confirm-title {
+  font-size: 16px;
+  font-weight: 600;
+  color: #18181b;
+  margin: 0 0 6px;
+  letter-spacing: 0.02em;
+}
+.confirm-desc {
+  font-size: 13px;
+  color: #71717a;
+  line-height: 1.5;
+  margin: 0 0 20px;
+}
+.confirm-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+}
+.confirm-capsule-btn {
+  flex: 1;
+  height: 40px;
+  border-radius: 999px;
+  border: none;
+  box-shadow: none;
+  font-size: 14px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: all 0.16s ease;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.cancel-btn {
+  background: #f4f4f6;
+  color: #52525b;
+}
+.cancel-btn:hover, .cancel-btn:active {
+  background: #ececf0;
+  color: #18181b;
+}
+.delete-btn {
+  background: #e11d48;
+  color: #ffffff;
+}
+.delete-btn:hover, .delete-btn:active {
+  background: #be123c;
+}
+
+@keyframes confirmFade {
+  from { opacity: 0; }
+}
+@keyframes confirmPop {
+  from { opacity: 0; transform: scale(0.92); }
 }
 
 .done {

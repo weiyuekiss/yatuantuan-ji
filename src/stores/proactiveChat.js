@@ -529,16 +529,22 @@ function playFallbackChime() {
   }
 }
 
+let phoneNotificationSeq = 0
+const waitNotificationGap = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
+
 export async function dispatchPhoneNotification(title, body, { chatId = '', icon = '' } = {}) {
-  const iconUrl = icon || `${import.meta.env.BASE_URL}icon-192.png`
-  const badgeUrl = `${import.meta.env.BASE_URL}icon-192.png`
+  const defaultIconUrl = `${import.meta.env.BASE_URL}icon-192.png`
+  const safeCustomIcon = typeof icon === 'string' && icon && (!icon.startsWith('data:') || icon.length <= 65536) ? icon : ''
+  const iconUrl = safeCustomIcon || defaultIconUrl
+  const badgeUrl = defaultIconUrl
+  const uniqueTag = `jyos-msg-${chatId || 'test'}-${Date.now()}-${++phoneNotificationSeq}`
   const options = {
     body,
     icon: iconUrl,
     badge: badgeUrl,
-    tag: chatId ? `jyos-proactive-${chatId}` : 'jyos-proactive-test',
-    renotify: true,
-    data: { chatId }
+    tag: uniqueTag,
+    timestamp: Date.now(),
+    data: { chatId, text: body }
   }
 
   if (typeof Notification === 'undefined' || Notification.permission !== 'granted') {
@@ -552,8 +558,15 @@ export async function dispatchPhoneNotification(title, body, { chatId = '', icon
         new Promise((resolve) => setTimeout(() => resolve(null), 800))
       ])
       if (registration && typeof registration.showNotification === 'function') {
-        await registration.showNotification(title, options)
-        return true
+        try {
+          await registration.showNotification(title, options)
+          return true
+        } catch {
+          if (iconUrl !== defaultIconUrl) {
+            await registration.showNotification(title, { ...options, icon: defaultIconUrl })
+            return true
+          }
+        }
       }
     }
   } catch {
@@ -794,32 +807,28 @@ export async function triggerProactiveMessage({ manual = false } = {}) {
       }))
     }
 
-    // 应用内弹窗 + 提示音 + 系统手机通知
+    // 应用内弹窗 + 提示音 + 系统手机通知：角色发了多少条，逐条原样通知
     const chatObj = {
       id: target.id,
       name: target.name,
       color: target.color || '#dededb',
       avatarImage: target.avatar || ''
     }
-    const previewText = appendedMessages.map((m) => m.text).join(' ')
-    const isViewingThisChat =
-      activeApp.value?.id === 'chat' &&
-      String(currentChatId.value) === String(target.id) &&
-      typeof document !== 'undefined' &&
-      document.visibilityState === 'visible'
-    if (!isViewingThisChat) {
-      pushReplyNotice(chatObj, previewText)
-    }
-
     const receiveSoundEnabled = savedPreferences?.receiveSoundEnabled !== false
-    if (receiveSoundEnabled) {
-      playReceiveChime()
+    for (let index = 0; index < appendedMessages.length; index += 1) {
+      if (index > 0) await waitNotificationGap(450)
+      const msgText = appendedMessages[index].text
+      if (!isCurrentlyViewingChat(target.id)) {
+        pushReplyNotice(chatObj, msgText)
+      }
+      if (receiveSoundEnabled) {
+        playReceiveChime()
+      }
+      await dispatchPhoneNotification(target.name, msgText, {
+        chatId: target.id,
+        icon: target.avatar || ''
+      })
     }
-
-    await dispatchPhoneNotification(target.name, previewText, {
-      chatId: target.id,
-      icon: target.avatar || ''
-    })
 
     proactiveSettings.lastTriggeredAt = Date.now()
     proactiveSettings.lastTargetId = String(target.id)
@@ -1075,19 +1084,21 @@ export async function triggerFollowUpMessage({ manual = false, chatId = '' } = {
       avatarImage: target.avatar || ''
     }
     const previewText = appendedMessages.map((m) => m.text).join(' ')
-    if (!isCurrentlyViewingChat(target.id)) {
-      pushReplyNotice(chatObj, previewText)
-    }
-
     const receiveSoundEnabled = savedPreferences?.receiveSoundEnabled !== false
-    if (receiveSoundEnabled) {
-      playReceiveChime()
+    for (let index = 0; index < appendedMessages.length; index += 1) {
+      if (index > 0) await waitNotificationGap(450)
+      const msgText = appendedMessages[index].text
+      if (!isCurrentlyViewingChat(target.id)) {
+        pushReplyNotice(chatObj, msgText)
+      }
+      if (receiveSoundEnabled) {
+        playReceiveChime()
+      }
+      await dispatchPhoneNotification(target.name, msgText, {
+        chatId: target.id,
+        icon: target.avatar || ''
+      })
     }
-
-    await dispatchPhoneNotification(target.name, previewText, {
-      chatId: target.id,
-      icon: target.avatar || ''
-    })
 
     if (!manual) {
       followUpTurnState.followUpCount += 1

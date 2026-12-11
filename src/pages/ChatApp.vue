@@ -1,18 +1,17 @@
 <script setup>
 import { computed, nextTick, onBeforeUnmount, onDeactivated, onMounted, ref, watch } from 'vue'
 import { Heart, Languages, MessageCircle, Plus, Trash2, UserRoundPlus, X, ChevronLeft, ChevronRight, Search, Check, ImageUp, MessageSquareText, Brain, Images, SlidersHorizontal, BookOpen, Activity, NotebookPen, CalendarClock, User } from 'lucide-vue-next'
-import { trace } from '@/stores/debugTrace'
 import { theme } from '@/stores/theme'
 import { loadValue, saveValue } from '@/stores/db'
 import { userProfile, profileSettings, apiSettings, getCurrentPreset } from '@/stores/settings'
 import PhotoPickerDialog from '@/components/widgets/PhotoPickerDialog.vue'
-import ChatMyPage from '@/components/ChatMyPage.vue'
 import MemoryConfigPage from '@/components/MemoryConfigPage.vue'
 import { reportChatError } from '@/stores/chatErrors'
 import tritoneSoundUrl from '@/assets/sounds/qq-tritone.mp3?url'
-import { roleplayRevision, removedBuiltInConstraintIds } from '@/stores/chatRoleplay'
+import { roleplayRevision } from '@/stores/chatRoleplay'
 import { currentChatId } from '@/stores/pet'
-import { markUserChatActivity, markChatReplyStarted, markChatReplyCompleted, markChatReplyAborted, syncChatPresence } from '@/stores/proactiveChat'
+import { activeApp } from '@/stores/desktop'
+import { markUserChatActivity, markChatReplyStarted, markChatReplyCompleted, markChatReplyAborted, syncChatPresence, dispatchPhoneNotification } from '@/stores/proactiveChat'
 import { replyNotices as sharedReplyNotices, pushReplyNotice, clearReplyNotices as clearSharedReplyNotices, pendingNoticeChat, openNoticeFromAnywhere } from '@/stores/replyNotice'
 import { getPhone } from '@/stores/phone'
 import { worldData, loadWorlds, knownBy, worldOf } from '@/stores/worlds'
@@ -23,7 +22,7 @@ import { splitSentenceReplies } from '@/components/pet/splitReplySentences'
 import GroupCreatePage from '@/components/GroupCreatePage.vue'
 import GroupSettingsPage from '@/components/GroupSettingsPage.vue'
 import { MEMORY_BUDGET, memoryLinesOf, transcriptLines } from '@/components/pet/chatMemoryText'
-import { DEFAULT_PRESET_ID, MAX_INJECTION_DEPTH, assemblePresetMessages, normalizeChatPreset, normalizePromptEntry } from '@/stores/chatPresets'
+import { DEFAULT_PRESET_ID, assemblePresetMessages, normalizeChatPreset } from '@/stores/chatPresets'
 
 const chatFont = computed(() => theme.fonts.find((font) => font.id === theme.fontAssignments.chat))
 const chatAppearanceStyle = computed(() => {
@@ -223,29 +222,7 @@ Break free from stereotypical molds to pursue magnetic, multi-dimensional charac
 }
 const cloneConfig = (value) => JSON.parse(JSON.stringify(value))
 const freshDefaultPreset = () => normalizeChatPreset({ ...cloneConfig(defaultChatPreset), id: DEFAULT_PRESET_ID })
-const chatConfig = ref({ preset: freshDefaultPreset(), presets: [], profileId: '', assignments: {} })
-const presetDraft = ref(null)
-const presetCopyrightOpen = ref(false)
-const presetResetOpen = ref(false)
-const presetDraftLibrary = ref([])
-const presetModeLabels = { prefix: '提示词前置', suffix: '提示词后置', depth: '按深度插入' }
-const presetRoleLabels = { system: '系统', user: '用户', assistant: '助手' }
-const presetDetailIndex = ref(-1)
-const presetDeleteIndex = ref(-1)
-const presetDeleteDialogOpen = ref(false)
-const presetNameDialogOpen = ref(false)
-const presetNameDraft = ref('')
-const draggingPresetIndex = ref(-1)
-// 拖动中被拖条目将要落到的位置。只在松手时真正调整数组顺序。
-const presetDragTarget = ref(-1)
-const newPresetEntry = ref(null)
-const editedPresetEntry = computed(() => newPresetEntry.value || presetDraft.value?.entries[presetDetailIndex.value])
-const presetDragGhost = ref(null)
-let presetHoldTimer = null
-let presetDragSource = null
-let presetDragPoint = null
-let presetDragFrame = 0
-const presetSaving = ref(false)
+const chatConfig = ref({ preset: freshDefaultPreset(), presets: [freshDefaultPreset()], profileId: '', assignments: {} })
 const linkedPersona = computed(() => profileSettings.profiles.find((profile) => profile.id === chatConfig.value.profileId) || null)
 const boundCount = computed(() => contacts.value.length)
 
@@ -555,16 +532,33 @@ function quoteSelectedMessage() {
 
 function clearQuoteDraft() { quoteDraft.value = null }
 
+function isViewingChatOnScreen(chatId) {
+  return (
+    activeApp.value?.id === 'chat' &&
+    activeChat.value?.id === chatId &&
+    (typeof document === 'undefined' || document.visibilityState === 'visible')
+  )
+}
+
 function showReplyNotices(chat, replies) {
-  if (activeChat.value?.id === chat.id || !replies.length) return
-  const startDelay = replyNotices.value.length * 700
+  if (isViewingChatOnScreen(chat.id) || !replies.length) return
+  const title = chatDisplayName(chat)
+  const icon = chat.avatarImage || ''
   replies.forEach((text, index) => {
-    const delay = startDelay + index * 900
-    const timer = setTimeout(() => {
-      if (activeChat.value?.id === chat.id) return
-      pushReplyNotice(chat, text)
-    }, delay)
-    noticeTimers.push(timer)
+    const delay = index * 450
+    const run = () => {
+      if (isViewingChatOnScreen(chat.id)) return
+      if (typeof document === 'undefined' || document.visibilityState === 'visible') {
+        pushReplyNotice(chat, text)
+      }
+      void dispatchPhoneNotification(title, text, { chatId: chat.id, icon })
+    }
+    if (delay === 0) {
+      run()
+    } else {
+      const timer = setTimeout(run, delay)
+      noticeTimers.push(timer)
+    }
   })
 }
 
@@ -2119,9 +2113,8 @@ async function requestGroupReply(chat) {
       if (activeChat.value?.id === chatId) {
         messages.value = current
         scrollMessages()
-      } else {
-        showReplyNotices(chat, [`${reply.speaker}：${reply.text}`])
       }
+      showReplyNotices(chat, [`${reply.speaker}：${reply.text}`])
     }
     void generateGroupMemory(group, chatMessages.value[chatId] || [])
   })()
@@ -2275,77 +2268,18 @@ onMounted(async () => {
   chatMessages.value = savedMessages && typeof savedMessages === 'object' && !Array.isArray(savedMessages) ? savedMessages : {}
   loadValue('jyos_reply_variants').then((value) => { replyVariants.value = value && typeof value === 'object' ? value : {} })
   chatHistoryReady.value = true
-  const migrateDefaultPreset = (rawPreset) => {
-    const savedRevision = Number(rawPreset?.roleplayRevision || 0)
-    const savedEntries = Array.isArray(rawPreset?.entries) ? rawPreset.entries.filter((entry) => entry && typeof entry.id === 'string') : []
-    const savedById = new Map(savedEntries.map((entry) => [entry.id, entry]))
-    const savedOrder = new Map(savedEntries.map((entry, index) => [entry.id, index]))
-    const customEntries = savedEntries.filter(
-      (entry) => !defaultChatPreset.entries.some((defaultEntry) => defaultEntry.id === entry.id)
-        && !removedBuiltInConstraintIds.has(entry.id)
-        && entry.scope !== 'phone',
-    )
-    const migratedEntries = [
-      ...cloneConfig(defaultChatPreset.entries).map((entry) => {
-        const saved = savedById.get(entry.id)
-        if (!saved) return entry
-        if (entry.id === 'system' && savedRevision < roleplayRevision) {
-          return { ...entry, enabled: saved.enabled ?? entry.enabled }
-        }
-        if (entry.id === 'character') return { ...entry, enabled: saved.enabled ?? entry.enabled }
-        return {
-          ...entry,
-          name: saved.name ?? entry.name,
-          content: saved.content ?? entry.content,
-          enabled: saved.enabled ?? entry.enabled,
-        }
-      }),
-      ...customEntries,
-    ]
-      .map((entry) => normalizePromptEntry({
-        ...entry,
-        ...Object.fromEntries(['role', 'injectionMode', 'injectionDepth'].map((key) => [key, savedById.get(entry.id)?.[key] ?? entry[key]])),
-        ...(entry.id === 'character' ? { injectionMode: 'suffix' } : {}),
-      }))
-      .sort((a, b) => (savedOrder.get(a.id) ?? savedEntries.length) - (savedOrder.get(b.id) ?? savedEntries.length))
-
-    return normalizeChatPreset({
-      ...cloneConfig(defaultChatPreset),
-      id: rawPreset?.id || DEFAULT_PRESET_ID,
-      roleplayRevision,
-      temperature: Number.isFinite(Number(rawPreset?.temperature)) ? Math.max(0, Math.min(2, Number(rawPreset.temperature))) : 0.8,
-      top_k: Number.isFinite(Number(rawPreset?.top_k)) ? Math.max(0, Math.round(Number(rawPreset.top_k))) : 0,
-      top_p: Number.isFinite(Number(rawPreset?.top_p)) ? Math.max(0, Math.min(1, Number(rawPreset.top_p))) : 0,
-      name: rawPreset?.name === 'JY 温柔日常' ? '默认预设' : (rawPreset?.name || '默认预设'),
-      entries: migratedEntries,
-    })
+  const builtInPreset = freshDefaultPreset()
+  const savedProfileId = savedChatConfig && typeof savedChatConfig === 'object'
+    ? (typeof savedChatConfig.profileId === 'string'
+      ? savedChatConfig.profileId
+      : (Object.values(savedChatConfig.assignments || {}).find((id) => typeof id === 'string' && id) || ''))
+    : ''
+  chatConfig.value = {
+    preset: builtInPreset,
+    presets: [builtInPreset],
+    profileId: savedProfileId,
+    assignments: {},
   }
-
-  const savedPresets = Array.isArray(savedChatConfig?.presets)
-    ? savedChatConfig.presets.filter((preset) => typeof preset?.id === 'string' && preset.id && Array.isArray(preset.entries)).map((preset) => {
-        if (preset.id === DEFAULT_PRESET_ID && Number(preset.roleplayRevision || 0) < roleplayRevision) {
-          return migrateDefaultPreset(preset)
-        }
-        return normalizeChatPreset(preset)
-      })
-    : []
-  if (savedPresets.length) {
-    if (!savedPresets.some((preset) => preset.id === DEFAULT_PRESET_ID)) savedPresets.unshift(freshDefaultPreset())
-    chatConfig.value = {
-      preset: savedPresets.find((preset) => preset.id === savedChatConfig.preset?.id) || savedPresets[0],
-      presets: savedPresets,
-      profileId: typeof savedChatConfig.profileId === 'string' ? savedChatConfig.profileId : '',
-      assignments: {},
-    }
-  } else if (savedChatConfig && typeof savedChatConfig === 'object') {
-    chatConfig.value = {
-      preset: migrateDefaultPreset(savedChatConfig.preset),
-      profileId: typeof savedChatConfig.profileId === 'string' ? savedChatConfig.profileId : (Object.values(savedChatConfig.assignments || {}).find((id) => typeof id === 'string' && id) || ''),
-      assignments: {},
-    }
-  }
-  chatConfig.value.preset = normalizeChatPreset({ ...chatConfig.value.preset, id: chatConfig.value.preset.id || DEFAULT_PRESET_ID })
-  if (!chatConfig.value.presets?.length) chatConfig.value.presets = [chatConfig.value.preset]
   const selectedIds = Array.isArray(savedChats) ? savedChats : []
   friendRemovedAt.value = savedFriendRemovedAt && typeof savedFriendRemovedAt === 'object' ? savedFriendRemovedAt : {}
   friendRequests.value = Array.isArray(savedFriendRequests) ? savedFriendRequests : []
@@ -2979,247 +2913,6 @@ function assignPersona(profileId) {
   chatConfig.value.profileId = profileId
 }
 
-function openPresetNameDialog() {
-  presetNameDraft.value = presetDraft.value.name || ''
-  presetNameDialogOpen.value = true
-}
-
-function savePresetName() {
-  presetDraft.value.name = presetNameDraft.value.trim() || '我的聊天预设'
-  presetNameDialogOpen.value = false
-}
-
-function editChatPreset() {
-  presetDraftLibrary.value = cloneConfig(chatConfig.value.presets?.length ? chatConfig.value.presets : [chatConfig.value.preset])
-  presetDraft.value = cloneConfig(chatConfig.value.preset)
-}
-
-function stagePresetDraft() {
-  const index = presetDraftLibrary.value.findIndex((preset) => preset.id === presetDraft.value.id)
-  const draft = normalizeChatPreset(cloneConfig(presetDraft.value))
-  if (index >= 0) presetDraftLibrary.value[index] = draft
-  else presetDraftLibrary.value.push(draft)
-}
-
-function switchPresetDraft(id) {
-  if (id === presetDraft.value.id) return
-  stagePresetDraft()
-  const next = presetDraftLibrary.value.find((preset) => preset.id === id)
-  if (next) presetDraft.value = cloneConfig(next)
-}
-
-function copyPresetDraft() {
-  stagePresetDraft()
-  const copy = cloneConfig(presetDraft.value)
-  copy.id = `preset-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`
-  let suffix = ' 副本'
-  let count = 2
-  while (presetDraftLibrary.value.some((preset) => preset.name === `${copy.name}${suffix}`)) suffix = ` 副本 ${count++}`
-  copy.name = `${copy.name}${suffix}`
-  presetDraftLibrary.value.push(cloneConfig(copy))
-  presetDraft.value = copy
-}
-
-function deletePresetDraft() {
-  const preset = presetDraft.value
-  const fallback = presetDraftLibrary.value.find((item) => item.id === DEFAULT_PRESET_ID)
-  if (!preset || preset.id === DEFAULT_PRESET_ID || !fallback) return
-  presetDeleteDialogOpen.value = true
-}
-
-function cancelDeletePresetDraft() {
-  presetDeleteDialogOpen.value = false
-}
-
-function confirmDeletePresetDraft() {
-  const preset = presetDraft.value
-  const fallback = presetDraftLibrary.value.find((item) => item.id === DEFAULT_PRESET_ID)
-  if (!preset || preset.id === DEFAULT_PRESET_ID || !fallback) {
-    presetDeleteDialogOpen.value = false
-    return
-  }
-  presetDraftLibrary.value = presetDraftLibrary.value.filter((item) => item.id !== preset.id)
-  presetDraft.value = cloneConfig(fallback)
-  presetDeleteDialogOpen.value = false
-}
-
-function resetPresetDraft() {
-  presetResetOpen.value = true
-}
-function confirmResetPreset() {
-  presetResetOpen.value = false
-  const { id, name } = presetDraft.value
-  presetDraft.value = { ...freshDefaultPreset(), id, ...(id === DEFAULT_PRESET_ID ? {} : { name }) }
-}
-
-function addPresetEntry() {
-  newPresetEntry.value = normalizePromptEntry({ id: `entry-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`, name: '', enabled: true, content: '' })
-}
-
-function confirmPresetDetail() {
-  if (newPresetEntry.value) {
-    if (!newPresetEntry.value.content.trim()) return
-    presetDraft.value.entries.unshift({ ...newPresetEntry.value, name: newPresetEntry.value.name.trim() || '未命名条目' })
-    requestAnimationFrame(() => document.querySelector('.preset-setting-card')?.scrollIntoView({ block: 'start', behavior: 'smooth' }))
-  }
-  closePresetDetail()
-}
-
-function requestRemovePresetEntry(index) {
-  presetDeleteIndex.value = index
-}
-
-function confirmRemovePresetEntry() {
-  if (presetDeleteIndex.value < 0 || !presetDraft.value?.entries[presetDeleteIndex.value]) return
-  const index = presetDeleteIndex.value
-  presetDraft.value.entries.splice(index, 1)
-  presetDeleteIndex.value = -1
-  closePresetDetail()
-}
-
-function cancelRemovePresetEntry() {
-  presetDeleteIndex.value = -1
-}
-
-function movePresetEntry(index, offset) {
-  const next = index + offset
-  if (next < 0 || next >= presetDraft.value.entries.length) return
-  const [entry] = presetDraft.value.entries.splice(index, 1)
-  presetDraft.value.entries.splice(next, 0, entry)
-}
-
-function restorePresetEntry(index) {
-  const entry = presetDraft.value.entries[index]
-  const defaultEntry = defaultChatPreset.entries.find((item) => item.id === entry.id)
-  if (!defaultEntry) return
-  presetDraft.value.entries[index] = normalizePromptEntry({ ...cloneConfig(defaultEntry), enabled: entry.enabled })
-}
-
-function startPresetDrag(index, event) {
-  if (event.button !== 0) return
-  stopPresetDrag()
-  const handle = event.currentTarget
-  const card = handle.closest('.preset-setting-card')
-  const rect = card.getBoundingClientRect()
-  presetDragSource = { handle, pointerId: event.pointerId, scroll: card.closest('.preset-config-scroll') }
-  presetDragPoint = { x: event.clientX, y: event.clientY }
-  handle.setPointerCapture?.(event.pointerId)
-  presetHoldTimer = setTimeout(() => {
-    trace('drag-start', { i: index })
-    draggingPresetIndex.value = index
-    presetDragTarget.value = index
-    presetDragGhost.value ={ entry: { ...presetDraft.value.entries[index] }, left: rect.left, top: rect.top, width: rect.width, height: rect.height, offsetX: presetDragPoint.x - rect.left, offsetY: presetDragPoint.y - rect.top }
-    if (navigator.vibrate) navigator.vibrate(12)
-    presetDragFrame = requestAnimationFrame(updatePresetDrag)
-  }, 320)
-}
-
-function trackPresetDrag(event) {
-  if (!presetDragSource) return
-  presetDragPoint = { x: event.clientX, y: event.clientY }
-  if (draggingPresetIndex.value >= 0) event.preventDefault()
-}
-
-function updatePresetDrag() {
-  if (!presetDragGhost.value || !presetDragSource || !presetDragPoint) return
-  const ghost = presetDragGhost.value
-  ghost.left = presetDragPoint.x - ghost.offsetX
-  ghost.top = presetDragPoint.y - ghost.offsetY
-  const scroll = presetDragSource.scroll
-  const bounds = scroll.getBoundingClientRect()
-  const edge = 64
-  if (presetDragPoint.y < bounds.top + edge) scroll.scrollTop -= Math.min(14, Math.max(0, (bounds.top + edge - presetDragPoint.y) / 4))
-  else if (presetDragPoint.y > bounds.bottom - edge) scroll.scrollTop += Math.min(14, Math.max(0, (presetDragPoint.y - bounds.bottom + edge) / 4))
-  // 卡片节点在拖动中保持原位，用原始索引取相邻卡片的位置，手指越过中线才换位
-  const cards = [...scroll.querySelectorAll('.preset-setting-card')]
-  const target = presetDragTarget.value
-  const below = cards[target + 1]?.getBoundingClientRect()
-  const above = cards[target - 1]?.getBoundingClientRect()
-  if (below && presetDragPoint.y > below.top + below.height / 2) movePresetDrag(target + 1)
-  else if (above && presetDragPoint.y < above.top + above.height / 2) movePresetDrag(target - 1)
-  presetDragFrame = requestAnimationFrame(updatePresetDrag)
-}
-
-// 拖动中不改动数组，避免列表节点被重排导致手柄丢失指针捕获。只记录目标位置，松手时再一次性调整顺序。
-// 拖动中的视觉让位：被拖卡片不动（由 ghost 跟随），中间被跨过的卡片平移一格，不改 DOM 顺序。
-function presetShiftStyle(index) {
-  const from = draggingPresetIndex.value
-  const to = presetDragTarget.value
-  if (from < 0 || to < 0 || from === to || index === from) return null
-  const slot = presetRowHeight()
-  if (from < to && index > from && index <= to) return { transform: `translateY(${-slot}px)` }
-  if (from > to && index >= to && index < from) return { transform: `translateY(${slot}px)` }
-  return null
-}
-// 卡片高度加上下间距，作为平移的一格距离
-function presetRowHeight() {
-  const card = document.querySelector('.preset-setting-card')
-  if (!card) return 68
-  const style = getComputedStyle(card)
-  return card.offsetHeight + parseFloat(style.marginBottom || '0')
-}
-
-function movePresetDrag(index) {
-  if (presetDragTarget.value < 0 || presetDragTarget.value === index) return
-  if (index < 0 || index >= presetDraft.value.entries.length) return
-  presetDragTarget.value = index
-  trace('drag-move', { to: index })
-}
-
-function stopPresetDrag() {
-  if (draggingPresetIndex.value >= 0) {
-    // 松手时才把被拖条目一次性移动到目标位置
-    const from = draggingPresetIndex.value
-    const to = presetDragTarget.value
-    if (to >= 0 && to !== from && presetDraft.value) {
-      const [entry] = presetDraft.value.entries.splice(from, 1)
-      presetDraft.value.entries.splice(to, 0, entry)
-    }
-    trace('drag-end', { from, to })
-  }
-  presetDragTarget.value = -1
-  clearTimeout(presetHoldTimer)
-  cancelAnimationFrame(presetDragFrame)
-  const source = presetDragSource
-  presetDragSource = null
-  presetDragPoint = null
-  presetDragGhost.value = null
-  draggingPresetIndex.value = -1
-  if (source?.handle.hasPointerCapture?.(source.pointerId)) source.handle.releasePointerCapture(source.pointerId)
-}
-// 拖动中，手柄因为列表重排（卡片被移动）而失去指针捕获时，不结束拖动，而是重新捕获指针。
-// 只有没有拖动在进行时，失去捕获才结束拖动状态。
-function onPresetHandleLostCapture(event) {
-  trace('lost-capture', { dragging: draggingPresetIndex.value })
-  if (draggingPresetIndex.value >= 0 && presetDragSource && event.pointerId === presetDragSource.pointerId) {
-    const handle = presetDragSource.handle
-    if (handle?.isConnected) handle.setPointerCapture?.(presetDragSource.pointerId)
-    return
-  }
-  stopPresetDrag()
-}
-onBeforeUnmount(stopPresetDrag)
-watch(presetDraft, (draft) => { if (!draft) { stopPresetDrag(); closePresetDetail() } })
-
-function openPresetDetail(index) {
-  if (draggingPresetIndex.value >= 0) return
-  presetDetailIndex.value = index
-}
-
-function closePresetDetail() {
-  presetDetailIndex.value = -1
-  newPresetEntry.value = null
-}
-
-function savePreset() {
-  stagePresetDraft()
-  const presets = cloneConfig(presetDraftLibrary.value)
-  const preset = presets.find((item) => item.id === presetDraft.value.id)
-  chatConfig.value = { ...chatConfig.value, preset, presets }
-  presetDraft.value = null
-  showToast(`已启用「${preset.name}」`)
-}
-
 function openFriendSearch() {
   currentTab.value = '聊天'
   searchOpen.value = false
@@ -3421,7 +3114,6 @@ function dismissFriendRequest(request) {
         </div>
         <div class="my-list">
           <button type="button" class="my-row" @click="momentsSettingsOpen = true"><span class="my-row-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="6" width="18" height="14" rx="3" /><circle cx="12" cy="13" r="3.5" /><path d="M8.5 6 10 4h4l1.5 2" /></svg></span><span class="my-row-copy"><strong>朋友圈设置</strong><small>自动生成、评论间隔、虚构访客</small></span><span class="my-chevron" aria-hidden="true">›</span></button>
-          <button type="button" class="my-row" @click="editChatPreset"><span class="my-row-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h2M10 17h10" /><circle cx="16" cy="7" r="2" /><circle cx="8" cy="17" r="2" /></svg></span><span class="my-row-copy"><strong>预设配置</strong><small>调整回复与模型参数</small></span><span class="my-chevron" aria-hidden="true">›</span></button>
           <button type="button" class="my-row" @click="openPersonaBinding"><span class="my-row-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4" /><path d="M4 21c0-4 3.6-6 8-6s8 2 8 6" /></svg></span><span class="my-row-copy"><strong>人设配置</strong><small>绑定你的用户人设</small></span><span class="my-chevron" aria-hidden="true">›</span></button>
           <button type="button" class="my-row" @click="openMemoryConfig"><span class="my-row-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5a2 2 0 0 1 2-2h13v16H6a2 2 0 0 0-2 2V5Z" /><path d="M4 19a2 2 0 0 1 2-2h13" /></svg></span><span class="my-row-copy"><strong>长期记忆</strong><small>查看与编辑记忆内容</small></span><span class="my-chevron" aria-hidden="true">›</span></button>
         </div>
@@ -3769,106 +3461,6 @@ function dismissFriendRequest(request) {
               </div>
             </div>
           </div>
-        </section>
-      </div>
-    </transition>
-    <transition name="contacts-fade">
-      <div v-if="presetDraft" class="preset-config-page">
-        <section class="preset-config-content" role="dialog" aria-modal="true" aria-label="预设配置">
-          <header class="preset-config-header">
-            <button type="button" aria-label="返回聊天设置" @click="presetDraft = null">‹</button>
-            <div class="preset-header-spacer" aria-hidden="true"></div>
-            <button type="button" class="preset-copyright-button" aria-label="提示词版权声明" @click="presetCopyrightOpen = true">版权</button>
-          </header>
-          <div v-if="presetCopyrightOpen" class="preset-name-overlay" @click.self="presetCopyrightOpen = false">
-            <section class="preset-name-dialog" role="dialog" aria-modal="true" aria-labelledby="preset-copyright-title">
-              <h3 id="preset-copyright-title">提示词版权声明</h3>
-              <p>本应用内置的默认预设提示词为原创内容，仅供个人使用。未经许可，不得抄袭、复制后冒充原创，也不得将其二次搬运、转载或打包分发。</p>
-              <footer><button type="button" @click="presetCopyrightOpen = false">知道了</button></footer>
-            </section>
-          </div>
-          <div v-if="presetResetOpen" class="preset-name-overlay" @click.self="presetResetOpen = false">
-            <section class="preset-name-dialog preset-reset-dialog" role="alertdialog" aria-modal="true" aria-labelledby="preset-reset-title" aria-describedby="preset-reset-desc">
-              <h3 id="preset-reset-title">重置为默认？</h3>
-              <p id="preset-reset-desc">「{{ presetDraft?.name }}」的模型参数和全部条目会恢复为内置默认值，你的自定义修改将被覆盖。此操作无法撤销。</p>
-              <footer><button type="button" @click="presetResetOpen = false">取消</button><button type="button" class="preset-reset-confirm" @click="confirmResetPreset">确认重置</button></footer>
-            </section>
-          </div>
-          <div class="preset-config-scroll">
-            <div class="preset-config-toolbar">
-              <label class="preset-switcher"><span>使用预设</span><select :value="presetDraft.id" aria-label="切换预设配置" @change="switchPresetDraft($event.target.value)"><option v-for="preset in presetDraftLibrary" :key="preset.id" :value="preset.id">{{ preset.name }}</option></select></label>
-              <button type="button" @click="copyPresetDraft">复制副本</button><button type="button" @click="resetPresetDraft">重置默认</button>
-            </div>
-            <button class="preset-name-card preset-current-name" type="button" aria-label="修改预设名称" @click="openPresetNameDialog">
-              <span class="preset-name-copy"><small>当前预设</small><strong>{{ presetDraft.name || '未命名预设' }}</strong></span>
-              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 5 4 4M4 20l4.5-1 11-11a2.8 2.8 0 0 0-4-4l-11 11L4 20Z"/></svg>
-            </button>
-            <details class="preset-parameters">
-              <summary><span>模型参数</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></summary>
-              <div class="preset-parameters-group">
-            <label class="preset-name-card"><span class="preset-config-icon">✧</span><span class="preset-name-copy"><strong>对话温度</strong><small>控制回复的随机性与表达变化</small></span><span class="preset-range-control"><input v-model.number="presetDraft.temperature" type="range" min="0" max="2" step="0.05" aria-label="对话温度" /><output>{{ Number(presetDraft.temperature ?? 1).toFixed(2) }}</output></span></label>
-            <label class="preset-name-card"><span class="preset-config-icon">✧</span><span class="preset-name-copy"><strong>Top-K</strong><small>0 表示不启用，限制候选词范围</small></span><span class="preset-range-control"><input v-model.number="presetDraft.top_k" type="range" min="0" max="100" step="1" aria-label="Top-K" /><output>{{ presetDraft.top_k ?? 0 }}</output></span></label>
-            <label class="preset-name-card"><span class="preset-config-icon">✧</span><span class="preset-name-copy"><strong>Top-P</strong><small>0 表示不启用，按累计概率筛选</small></span><span class="preset-range-control"><input v-model.number="presetDraft.top_p" type="range" min="0" max="1" step="0.01" aria-label="Top-P" /><output>{{ Number(presetDraft.top_p ?? 0).toFixed(2) }}</output></span></label>
-              </div>
-            </details>
-            <div class="preset-config-section-title"><span>提示词条目 <small>{{ presetDraft.entries.length }} 项</small></span><button type="button" @click="addPresetEntry">＋ 添加</button></div>
-            <article v-for="(entry, index) in presetDraft.entries" :key="entry.id" class="preset-setting-card" :class="{ dragging: draggingPresetIndex === index, 'entry-disabled': !entry.enabled }" :style="presetShiftStyle(index)">
-              <button class="preset-entry-summary" type="button" @click="openPresetDetail(index)">
-                <span class="preset-config-icon preset-entry-number">{{ String(index + 1).padStart(2, '0') }}</span>
-                <span class="preset-entry-copy"><strong>{{ entry.name || '未命名条目' }}</strong><small>{{ entry.content?.trim().replace(/\\s+/g, ' ') || '暂无简介' }}</small></span>
-                <span class="preset-entry-chevron">›</span>
-              </button>
-              <button class="preset-entry-handle" type="button" aria-label="长按拖动排序" @pointerdown.stop="startPresetDrag(index, $event)" @pointermove="trackPresetDrag" @pointerup="stopPresetDrag" @pointercancel="stopPresetDrag" @lostpointercapture="onPresetHandleLostCapture" @contextmenu.prevent>
-                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16" /></svg>
-              </button>
-              <button class="preset-setting-toggle" type="button" role="switch" :aria-checked="entry.enabled" :aria-label="entry.enabled ? '停用条目' : '启用条目'" :class="{ on: entry.enabled }" @click="entry.enabled = !entry.enabled"><i /></button>
-            </article>
-          </div>
-          <div v-if="presetNameDialogOpen" class="preset-name-overlay" @click.self="presetNameDialogOpen = false">
-            <section class="preset-name-dialog" role="dialog" aria-modal="true" aria-label="修改预设名称">
-              <h3><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 19.5V20h4.5L20 8.5 15.5 4 4 15.5v4ZM13.8 5.7l4.5 4.5" /></svg>修改预设名称</h3>
-              <p>为这组聊天规则起个名字</p>
-              <input v-model="presetNameDraft" maxlength="40" aria-label="预设名称" placeholder="我的聊天预设" @keyup.enter="savePresetName" />
-              <footer><button type="button" @click="presetNameDialogOpen = false">取消</button><button type="button" @click="savePresetName">确定</button></footer>
-            </section>
-          </div>
-          <div v-if="editedPresetEntry" class="preset-detail-overlay" @click.self="closePresetDetail">
-            <section class="preset-detail-dialog" role="dialog" aria-modal="true" aria-label="编辑预设条目">
-              <header><div><span class="preset-detail-eyebrow">PROMPT EDITOR / {{ newPresetEntry ? 'NEW' : String(presetDetailIndex + 1).padStart(2, '0') }}</span><h3>{{ newPresetEntry ? '新增预设条目' : '编辑预设条目' }}</h3></div><button type="button" aria-label="关闭" @click="closePresetDetail">×</button></header>
-              <label>条目标题<input v-model="editedPresetEntry.name" maxlength="36" placeholder="条目名称" /></label>
-              <div class="preset-injection-fields">
-                <label>注入方式<select v-model="editedPresetEntry.injectionMode"><option v-for="(label, mode) in presetModeLabels" :key="mode" :value="mode">{{ label }}</option></select></label>
-                <label>角色<select v-model="editedPresetEntry.role"><option v-for="(label, role) in presetRoleLabels" :key="role" :value="role">{{ label }}</option></select></label>
-                <label>注入深度<input v-model.number="editedPresetEntry.injectionDepth" type="number" min="0" :max="MAX_INJECTION_DEPTH" step="1" :disabled="editedPresetEntry.injectionMode !== 'depth'" title="0 为聊天记录之后，1 为最后一条聊天消息之前" /></label>
-              </div>
-              <label>详细内容<textarea v-model="editedPresetEntry.content" rows="9" placeholder="写下这条提示词……" /></label>
-              <div class="preset-detail-meta"><span>完成后，记得保存整份预设</span><span>{{ editedPresetEntry.content?.length || 0 }} 字符</span></div>
-              <footer>
-                <button v-if="!newPresetEntry && defaultChatPreset.entries.some((item) => item.id === editedPresetEntry.id)" type="button" @click="restorePresetEntry(presetDetailIndex)">恢复默认</button>
-                <button v-if="!newPresetEntry" type="button" class="preset-remove-button" @click="requestRemovePresetEntry(presetDetailIndex)">删除条目</button>
-                <button v-else type="button" @click="closePresetDetail">取消</button>
-                <button type="button" class="preset-detail-done" :disabled="!!newPresetEntry && !editedPresetEntry.content.trim()" @click="confirmPresetDetail">{{ newPresetEntry ? '确认添加' : '完成' }}</button>
-              </footer>
-            </section>
-          </div>
-          <div v-if="presetDeleteIndex >= 0 && presetDraft?.entries[presetDeleteIndex]" class="preset-delete-overlay" @click.self="cancelRemovePresetEntry" @keydown.esc="cancelRemovePresetEntry">
-            <section class="preset-delete-dialog" role="alertdialog" aria-modal="true" aria-labelledby="preset-delete-title">
-              <span class="preset-delete-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 3.5 2.8 20h18.4L12 3.5Z"/><path d="M12 9v5m0 3h.01"/></svg></span>
-              <h3 id="preset-delete-title">确认删除该条目？</h3>
-              <p>删除后需要重新添加，确定要删除「{{ presetDraft.entries[presetDeleteIndex].name || '未命名条目' }}」吗？</p>
-              <footer><button type="button" @click="cancelRemovePresetEntry">取消</button><button type="button" class="confirm" @click="confirmRemovePresetEntry">确认删除</button></footer>
-            </section>
-          </div>
-          <div v-if="presetDragGhost" class="preset-drag-ghost" :style="{ left: `${presetDragGhost.left}px`, top: `${presetDragGhost.top}px`, width: `${presetDragGhost.width}px`, minHeight: `${presetDragGhost.height}px` }" aria-hidden="true"><span class="preset-config-icon">✦</span><div class="preset-entry-copy"><strong>{{ presetDragGhost.entry.name || '未命名条目' }}</strong><small>{{ presetDragGhost.entry.content }}</small></div><span class="preset-ghost-grip">☰</span></div>
-          <div v-if="presetDeleteDialogOpen && presetDraft && presetDraft.id !== DEFAULT_PRESET_ID" class="preset-delete-overlay" @click.self="cancelDeletePresetDraft" @keydown.esc="cancelDeletePresetDraft">
-            <section class="preset-delete-dialog" role="alertdialog" aria-modal="true" aria-labelledby="preset-config-delete-title">
-              <span class="preset-delete-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 3.5 2.8 20h18.4L12 3.5Z"/><path d="M12 9v5m0 3h.01"/></svg></span>
-              <h3 id="preset-config-delete-title">确认删除预设？</h3>
-              <p>确定删除「{{ presetDraft.name }}」吗？保存后将切换到「{{ presetDraftLibrary.find(item => item.id === DEFAULT_PRESET_ID)?.name || '默认预设' }}」。此操作无法撤销。</p>
-              <footer><button type="button" @click="cancelDeletePresetDraft">取消</button><button type="button" class="confirm" @click="confirmDeletePresetDraft">确认删除</button></footer>
-            </section>
-          </div>
-          <footer class="preset-config-footer"><button v-if="presetDraft.id !== DEFAULT_PRESET_ID" class="preset-delete-config" type="button" @click="deletePresetDraft">删除预设</button><button type="button" @click="presetDraft = null">取消</button><button type="button" @click="savePreset">保存并启用</button></footer>
         </section>
       </div>
     </transition>
@@ -4651,19 +4243,12 @@ function dismissFriendRequest(request) {
 .config-group-heading small{color:#9a9da1;font-size:10px;line-height:1.5}
 .config-3d-icon{width:auto;height:auto;position:relative;display:grid;place-items:center;flex:none;border:0;border-radius:0;background:transparent;box-shadow:none;text-shadow:none;filter:drop-shadow(0 8px 10px #6b7e9830) drop-shadow(0 2px 2px #ffffffd9)}
 .config-3d-icon svg{width:43px;height:43px;overflow:visible;fill:url(#persona-glass);stroke:#ffffffed;stroke-width:1.25;stroke-linecap:round;stroke-linejoin:round;paint-order:stroke;shape-rendering:geometricPrecision;filter:drop-shadow(0 1px 1px #fff) drop-shadow(0 7px 9px #829cc42b)}
-.preset-3d-icon svg{fill:url(#preset-glass);filter:drop-shadow(0 1px 1px #fff) drop-shadow(0 7px 9px #a89bcf30)}
 
 .config-group .config-select-label{display:block;margin:12px 2px 7px;color:#74777c;font-size:11px;font-weight:500}
 .config-group .config-select{width:100%;height:46px;padding:0 13px;border:1px solid #e7edf1;border-radius:14px;outline:0;color:#4c5054;background:#ffffffd9;box-shadow:inset 0 1px 3px #71849a0b;font:inherit;font-size:12px}
 .config-group .config-select:focus{border-color:#a9cfb4;box-shadow:0 0 0 3px #45b96d1c}
 .config-group .config-select:disabled{color:#aaa;background:#f6f7f7}
-.config-group .config-hint,.config-group .preset-footnote{margin:13px 2px 0;color:#999da1;font-size:10px;line-height:1.6}
-.config-preset-row{display:flex;align-items:center;gap:12px;padding:13px 12px;border:1px solid #e8eff2;border-radius:16px;background:#ffffffbd}
-.config-preset-row .preference-copy{gap:5px}
-.config-preset-row .preference-copy strong{color:#55595c;font-size:12px}
-.config-preset-row .preference-copy small{color:#9da1a3;font-size:10px}
-.config-page .preset-edit-button{flex:none;padding:8px 13px;border:0;border-radius:14px;color:#fff;background:linear-gradient(145deg,#62c77e,#35ae61);box-shadow:0 4px 10px #46b66b33;font-size:10px;cursor:pointer}
-.config-page .preset-edit-button:active{transform:scale(.97)}
+.config-group .config-hint{margin:13px 2px 0;color:#999da1;font-size:10px;line-height:1.6}
 .config-page .persona-preview{margin-top:12px}
 .config-tile-grid{display:flex;flex-direction:column;gap:12px}
 .config-tile-grid .config-group{width:100%;min-height:82px;flex-direction:row;align-items:center;justify-content:flex-start;gap:15px;margin:0;padding:15px 17px;border:1px solid #e8eae8;border-radius:17px;color:#4d5054;background:#fff;box-shadow:0 2px 7px #252a2508;text-align:left;backdrop-filter:none;-webkit-backdrop-filter:none}
@@ -4675,24 +4260,9 @@ function dismissFriendRequest(request) {
 .config-tile-grid .config-group-copy strong{color:#414346;font-size:14px;font-weight:650}
 .config-tile-grid .config-group-copy small{color:#687078;font-size:12px;line-height:1.55}
 .config-tile-grid .config-entry-chevron{width:16px;height:16px;flex:none;color:#939c98;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}
-.config-tile-grid .persona-3d-icon,.config-tile-grid .preset-3d-icon{color:#536c63;background:#e9f0ec}
-.config-tile-grid .preset-3d-icon{background:#e8a56b}
-.preset-config-page{position:fixed;inset:0;z-index:42;overflow:hidden;background:#f5f6f5}
-.preset-config-content{position:relative;width:100%;height:100%;display:flex;flex-direction:column;padding:0 20px calc(env(safe-area-inset-bottom) + 14px);color:#424348;background:transparent}
-.preset-config-header{position:absolute;z-index:5;top:0;left:-20px;right:-20px;height:calc(52px + env(safe-area-inset-top));display:grid;grid-template-columns:48px minmax(0,1fr) 72px;align-items:center;padding:calc(env(safe-area-inset-top) + 4px) 20px 0;box-sizing:border-box;background:rgba(255,255,255,.5);border-bottom:1px solid rgba(220,225,221,.38);backdrop-filter:blur(22px) saturate(1.4);-webkit-backdrop-filter:blur(22px) saturate(1.4)}
-.preset-config-scroll{overscroll-behavior:contain;position:relative;z-index:0;width:min(100%,620px);min-height:0;height:100%;flex:1;overflow:auto;margin:0 auto;padding:calc(52px + env(safe-area-inset-top) + 17px) 2px 18px;scrollbar-width:none;scrollbar-color:transparent transparent;background:#f5f6f5}.preset-config-header>button:first-child{width:40px;height:40px;border:0;color:#5d5e60;background:transparent;font-size:27px;line-height:1;cursor:pointer}
-.preset-config-header>div{text-align:center}
-.preset-config-header h2{margin:0;color:#55565a;font-size:17px;font-weight:550;letter-spacing:.04em}
-.preset-config-header small{display:block;margin-top:4px;color:#aaa9a5;font-size:9px}
-.preset-config-header-spacer{width:48px;height:1px;justify-self:end}
-.chat-settings-scroll::-webkit-scrollbar,.preset-config-scroll::-webkit-scrollbar{display:none;width:0;height:0}
-.preset-config-section-title{display:flex;align-items:center;justify-content:space-between;margin:17px 5px 11px;color:#8f8d8a;font-size:11px}.preset-config-section-title button{padding:7px 12px;border:0;border-radius:15px;color:#58ad6d;background:#f0f8f1;font-size:10px}
-.preset-name-card,.preset-setting-card{display:flex;align-items:center;gap:13px;margin-bottom:10px;padding:13px 15px;border:1px solid #e9edeb;border-radius:17px;background:#fff;box-shadow:none;backdrop-filter:none;-webkit-backdrop-filter:none}
-.preset-name-card{gap:10px;margin-bottom:8px;padding:9px 11px;border-color:rgba(255,255,255,.78);border-radius:21px;background:linear-gradient(135deg,rgba(255,255,255,.68),rgba(247,250,255,.42));box-shadow:0 7px 20px rgba(64,78,105,.07),inset 0 1px 0 rgba(255,255,255,.85);backdrop-filter:blur(18px) saturate(1.35);-webkit-backdrop-filter:blur(18px) saturate(1.35)}
-.preset-name-card .preset-config-icon{width:32px;height:32px;border:0;border-radius:12px;color:#86b99a;background:#e8f3eb;box-shadow:none;font-size:15px}
-.preset-name-card:nth-of-type(2) .preset-config-icon,.preset-name-card:nth-of-type(3) .preset-config-icon,.preset-name-card:nth-of-type(4) .preset-config-icon{background:#e8f3eb}
-.preset-config-icon{width:40px;height:40px;flex:none;display:grid;place-items:center;border-radius:15px;color:#8c7be0;background:#efebff;font-size:19px}.preset-name-copy{min-width:0;flex:1;display:flex;flex-direction:column;gap:5px}.preset-name-copy strong{color:#55565a;font-size:12px;font-weight:650}.preset-name-copy small{color:#9b9b9c;font-size:10px}.preset-name-card>input{width:120px;min-width:0;padding:8px;border:0;border-radius:12px;outline:0;color:#595a5d;background:#f5f5f3;text-align:right;font:inherit;font-size:11px}.preset-range-control{width:min(42%,200px);flex:none;display:flex;align-items:center;gap:9px}.preset-range-control input{width:100%;height:20px;margin:0;appearance:none;-webkit-appearance:none;background:transparent;cursor:pointer}.preset-range-control input::-webkit-slider-runnable-track{height:5px;border-radius:5px;background:#ededeb}.preset-range-control input::-moz-range-track{height:5px;border-radius:5px;background:#ededeb}.preset-range-control input::-webkit-slider-thumb{width:16px;height:16px;margin-top:-5.5px;appearance:none;-webkit-appearance:none;border:1px solid #e2e2df;border-radius:50%;background:#fafaf9;box-shadow:0 1px 3px #00000014}.preset-range-control input::-moz-range-thumb{width:15px;height:15px;border:1px solid #e2e2df;border-radius:50%;background:#fafaf9;box-shadow:0 1px 3px #00000014}.preset-range-control output{min-width:36px;color:#858581;text-align:right;font-size:10px;font-variant-numeric:tabular-nums}
-.preset-setting-card{position:relative;display:flex;align-items:center;gap:7px;min-height:60px;margin-bottom:8px;padding:8px 11px;border:1px solid rgba(255,255,255,.78);border-radius:22px;background:linear-gradient(135deg,rgba(255,255,255,.68),rgba(247,250,255,.42));box-shadow:0 7px 20px rgba(64,78,105,.07),inset 0 1px 0 rgba(255,255,255,.85);backdrop-filter:blur(18px) saturate(1.35);-webkit-backdrop-filter:blur(18px) saturate(1.35);touch-action:pan-y;transition:transform .16s,box-shadow .16s}.preset-setting-card.dragging{transform:scale(1.02);box-shadow:0 12px 28px #5e5a4d18;z-index:1}.preset-entry-summary{min-width:0;flex:1;display:flex;align-items:center;gap:10px;padding:0;border:0;background:transparent;text-align:left;cursor:pointer}.preset-entry-summary .preset-config-icon{width:30px;height:30px;border:0;border-radius:12px;color:#86b99a;background:#e8f3eb;box-shadow:none;font-size:15px}.preset-entry-copy{min-width:0;flex:1;display:flex;flex-direction:column;gap:3px}.preset-entry-copy strong{overflow:hidden;color:#343a43;font-size:13px;font-weight:600;text-overflow:ellipsis;white-space:nowrap}.preset-entry-copy small{overflow:hidden;color:#7d8791;font-size:10px;line-height:1.4;text-overflow:ellipsis;white-space:nowrap}.preset-entry-chevron{color:#a0a9b2;font-size:20px;line-height:1}.preset-entry-handle{width:25px;height:30px;flex:none;display:grid;place-items:center;padding:0;border:0;background:transparent;color:#b4bac2;touch-action:none;cursor:grab}.preset-entry-handle:active{color:#999b97;cursor:grabbing}.preset-entry-handle svg{width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round}.preset-setting-toggle{width:39px;height:23px;position:relative;flex:none;padding:0;border:0;border-radius:16px;background:#e7e7e5;cursor:pointer;transition:background .2s}.preset-setting-toggle i{width:17px;height:17px;position:absolute;top:3px;left:3px;border-radius:50%;background:#fff;box-shadow:0 1px 4px #5552;transition:transform .2s}.preset-setting-toggle.on{background:#34c759}.preset-setting-toggle.on i{transform:translateX(16px)}.friend-search-overlay{position:fixed;inset:0;z-index:45;display:flex;overflow-x:hidden;overflow-y:auto;touch-action:pan-y;padding-top:0;box-sizing:border-box;background:linear-gradient(145deg,#ffffffc7,#f4f7f9b8);backdrop-filter:blur(26px) saturate(1.4);-webkit-backdrop-filter:blur(26px) saturate(1.4)}
+.config-tile-grid .persona-3d-icon{color:#536c63;background:#e9f0ec}
+.chat-settings-scroll::-webkit-scrollbar{display:none;width:0;height:0}
+.friend-search-overlay{position:fixed;inset:0;z-index:45;display:flex;overflow-x:hidden;overflow-y:auto;touch-action:pan-y;padding-top:0;box-sizing:border-box;background:linear-gradient(145deg,#ffffffc7,#f4f7f9b8);backdrop-filter:blur(26px) saturate(1.4);-webkit-backdrop-filter:blur(26px) saturate(1.4)}
 .friend-search-page,.friend-profile-page{width:100%;max-width:100%;min-width:0;overflow-x:hidden;overscroll-behavior-x:none;touch-action:pan-y;min-height:100%;box-sizing:border-box;display:flex;flex-direction:column;padding:calc(env(safe-area-inset-top) + 56px) 20px calc(env(safe-area-inset-bottom) + 12px);backdrop-filter:blur(24px) saturate(1.3);-webkit-backdrop-filter:blur(24px) saturate(1.3)}
 .friend-search-header{width:calc(100% + 40px)!important;height:calc(env(safe-area-inset-top) + 56px)!important;min-height:0!important;box-sizing:border-box;position:absolute;top:0;left:-20px;right:-20px;z-index:2;display:grid;grid-template-columns:42px 1fr 42px;grid-template-rows:minmax(0,1fr);align-items:end;flex:none;margin:0;padding:0 20px 8px;backdrop-filter:blur(22px) saturate(1.4);-webkit-backdrop-filter:blur(22px) saturate(1.4)}
 .friend-search-header button{transform:translateY(0)!important}
@@ -4748,12 +4318,6 @@ function dismissFriendRequest(request) {
 .friend-add-button{width:auto;min-width:108px;height:38px;margin-top:12px;padding:0 18px;background:#0f1419;font-size:14px;font-weight:700}
 .friend-add-button:disabled{color:#536471;background:#eff3f4;cursor:default}
 .friend-search-header button:focus-visible,.friend-search-row:focus-visible,.friend-add-button:focus-visible{outline:2px solid #1d9bf0;outline-offset:2px}
-.preset-name-overlay{position:fixed;inset:0;z-index:56;display:grid;place-items:center;padding:20px;background:#20251f38;backdrop-filter:blur(7px);-webkit-backdrop-filter:blur(7px)}.preset-name-dialog{width:min(100%,340px);box-sizing:border-box;padding:23px;border:0;border-radius:24px;background:#fff;box-shadow:0 16px 48px #26352c20}.preset-name-dialog h3{display:flex;align-items:center;gap:9px;margin:0;color:#343a36;font-size:16px;font-weight:650}.preset-name-dialog h3 svg{width:20px;height:20px;fill:none;stroke:#83b896;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}.preset-name-dialog p{margin:12px 0 14px;color:#838b85;font-size:12px}.preset-name-dialog input{width:100%;box-sizing:border-box;padding:12px 13px;border:1px solid #e8eee9;border-radius:13px;outline:0;color:#3f4641;background:#fafcfb;font:inherit;font-size:14px}.preset-name-dialog input:focus{border-color:#a9d0b4;box-shadow:0 0 0 3px #eaf4ed}.preset-name-dialog footer{display:flex;justify-content:flex-end;gap:9px;margin-top:18px}.preset-name-dialog footer button{min-width:68px;padding:9px 14px;border:0;border-radius:13px;color:#68716a;background:#f1f3f1;font:inherit;font-size:12px}.preset-name-dialog footer button:last-child{color:#fff;background:#88bd98}
-.preset-detail-overlay{position:fixed;inset:0;z-index:55;display:flex;align-items:center;justify-content:center;padding:18px;background:#29292730;backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px)}.preset-detail-dialog{width:min(100%,460px);max-height:min(82dvh,680px);display:flex;flex-direction:column;gap:15px;padding:20px;border-radius:26px;background:#fff;box-shadow:0 16px 48px #33333318}.preset-detail-dialog header{display:flex;align-items:center;justify-content:space-between}.preset-detail-dialog h3{margin:0;color:#55565a;font-size:16px;font-weight:550}.preset-detail-dialog header button{width:30px;height:30px;border:0;border-radius:50%;color:#888;background:#f4f4f2;font-size:21px}.preset-detail-dialog label{display:flex;flex-direction:column;gap:7px;color:#8f8d8a;font-size:10px}.preset-detail-dialog input,.preset-detail-dialog textarea{width:100%;padding:11px 12px;border:0;border-radius:14px;outline:0;color:#5c5d60;background:#f7f7f5;font:inherit;font-size:12px}.preset-detail-dialog textarea{min-height:130px;resize:vertical;line-height:1.65}.preset-detail-dialog footer{display:flex;align-items:center;gap:7px}.preset-detail-dialog footer button{padding:8px 10px;border:0;border-radius:14px;color:#999a96;background:#f5f5f2;font-size:10px}.preset-detail-dialog footer .preset-remove-button{color:#c58279;background:#fff5f3}.preset-detail-dialog footer .preset-detail-done{margin-left:auto;color:#fff;background:#8bd9a0}
-.preset-delete-overlay{position:fixed;inset:0;z-index:70;display:grid;place-items:center;padding:20px;background:#24282245;backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px)}.preset-delete-dialog{width:min(100%,330px);box-sizing:border-box;padding:24px 22px 18px;border-radius:22px;background:#fff;box-shadow:0 18px 52px #2223;text-align:center}.preset-delete-icon{display:grid;place-items:center;width:46px;height:46px;margin:0 auto 13px;border-radius:16px;color:#d94b45;background:#fff0ed}.preset-delete-icon svg{width:25px;height:25px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}.preset-delete-dialog h3{margin:0;color:#393b39;font-size:16px;font-weight:650}.preset-delete-dialog p{margin:10px 0 20px;color:#858985;font-size:12px;line-height:1.7;overflow-wrap:anywhere}.preset-delete-dialog footer{display:flex;gap:9px}.preset-delete-dialog footer button{height:40px;flex:1;border:0;border-radius:13px;color:#747975;background:#f2f3f1;font:inherit;font-size:12px}.preset-delete-dialog footer button.confirm{color:#fff;background:#df6c65;font-weight:600}.preset-delete-dialog footer button.confirm:active{background:#c9534d}
-.preset-config-footer{width:min(100%,620px);display:flex;gap:10px;flex:none;margin:10px auto 0;padding:8px 2px}.preset-config-footer button{height:42px;flex:1;border:0;border-radius:18px;color:#77787a;background:#f3f3f1;font-size:11px}.preset-config-footer button:last-child{color:#fff;background:#8bd9a0}
-@media(max-width:600px){.preset-config-content{padding-right:17px;padding-left:17px}}
-@media(prefers-reduced-motion:reduce){.preset-setting-toggle,.preset-setting-toggle i{transition:none}}
 .persona-binding-overlay{position:fixed;inset:0;z-index:42;background:#fff}
 .persona-binding-page{width:100%;height:100%;position:relative;display:flex;flex-direction:column;padding:0 20px calc(env(safe-area-inset-bottom) + 12px);color:#45464a;background:#fff}
 .persona-binding-header{width:min(100%,620px);height:calc(env(safe-area-inset-top) + 58px);position:absolute;top:0;left:50%;z-index:8;display:flex;align-items:flex-end;margin:0;padding-bottom:8px;transform:translateX(-50%);pointer-events:none}
@@ -4998,7 +4562,6 @@ function dismissFriendRequest(request) {
 :deep(.message-row.message-selected .message-bubble){box-shadow:0 0 0 2px var(--conversation-accent)!important}
 .conversation-overlay[data-conversation-theme="night"] :deep(.character-status-card),.conversation-overlay[data-conversation-theme="night"] 
 </style>
-<style scoped src="@/styles/preset-refined.css"></style>
 
 <style scoped>
 /* 添加好友：搜索框改为浅灰低高度胶囊；去掉结果卡片背景与分隔线。 */

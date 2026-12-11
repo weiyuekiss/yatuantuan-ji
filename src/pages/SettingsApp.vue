@@ -100,7 +100,12 @@ function navigateTo(page) {
       type="button"
       aria-label="关闭设置，返回桌面"
       @click="emit('close')"
-    >✕</button>
+    >
+      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+        <line x1="18" y1="6" x2="6" y2="18"></line>
+        <line x1="6" y1="6" x2="18" y2="18"></line>
+      </svg>
+    </button>
 
     <main class="ios-screen">
       <div v-if="currentPage === 'main'" class="ios-main">
@@ -115,12 +120,11 @@ function navigateTo(page) {
             <strong>{{ userProfile.name || '未命名' }}</strong>
             <small>{{ userProfile.bio || '账户、人设与头像' }}</small>
           </span>
-          <span class="ios-chevron" aria-hidden="true">›</span>
         </button>
 
         <section class="ios-group" aria-label="桌宠">
           <label class="ios-row ios-row-switch">
-            <span class="ios-icon ios-icon-blue" aria-hidden="true"><Cat :size="18" :stroke-width="2" /></span>
+            <span class="ios-icon" aria-hidden="true"><Cat :size="15" :stroke-width="2" /></span>
             <span class="ios-row-text">桌宠白猫</span>
             <input
               v-model="petSettings.enabled"
@@ -134,29 +138,49 @@ function navigateTo(page) {
 
         <section class="ios-group" aria-label="设置项目">
           <button class="ios-row" type="button" aria-label="进入 API 配置" @click="navigateTo('api')">
-            <span class="ios-icon ios-icon-blue" aria-hidden="true"><Plug :size="18" :stroke-width="2" /></span>
+            <span class="ios-icon" aria-hidden="true"><Plug :size="15" :stroke-width="2" /></span>
             <span class="ios-row-text">API 配置</span>
-            <span class="ios-chevron" aria-hidden="true">›</span>
+            <span class="ios-chevron" aria-hidden="true">
+              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                <polyline points="9 18 15 12 9 6"></polyline>
+              </svg>
+            </span>
           </button>
           <button class="ios-row" type="button" aria-label="进入桌宠设置" @click="navigateTo('pet')">
-            <span class="ios-icon ios-icon-blue" aria-hidden="true"><PawPrint :size="18" :stroke-width="2" /></span>
+            <span class="ios-icon" aria-hidden="true"><PawPrint :size="15" :stroke-width="2" /></span>
             <span class="ios-row-text">桌宠</span>
-            <span class="ios-chevron" aria-hidden="true">›</span>
+            <span class="ios-chevron" aria-hidden="true">
+              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                <polyline points="9 18 15 12 9 6"></polyline>
+              </svg>
+            </span>
           </button>
           <button class="ios-row" type="button" aria-label="进入人设配置" @click="navigateTo('profile')">
-            <span class="ios-icon ios-icon-purple" aria-hidden="true"><UserRound :size="18" :stroke-width="2" /></span>
+            <span class="ios-icon" aria-hidden="true"><UserRound :size="15" :stroke-width="2" /></span>
             <span class="ios-row-text">人设配置</span>
-            <span class="ios-chevron" aria-hidden="true">›</span>
+            <span class="ios-chevron" aria-hidden="true">
+              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                <polyline points="9 18 15 12 9 6"></polyline>
+              </svg>
+            </span>
           </button>
           <button class="ios-row" type="button" aria-label="进入主动发消息与追发设置" @click="navigateTo('proactive')">
-            <span class="ios-icon ios-icon-blue" aria-hidden="true"><BellRing :size="18" :stroke-width="2" /></span>
+            <span class="ios-icon" aria-hidden="true"><BellRing :size="15" :stroke-width="2" /></span>
             <span class="ios-row-text">主动发消息与追发</span>
-            <span class="ios-chevron" aria-hidden="true">›</span>
+            <span class="ios-chevron" aria-hidden="true">
+              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                <polyline points="9 18 15 12 9 6"></polyline>
+              </svg>
+            </span>
           </button>
           <button class="ios-row" type="button" aria-label="打开数据存储选项" @click="showStorageDialog = true">
-            <span class="ios-icon ios-icon-green" aria-hidden="true"><Database :size="18" :stroke-width="2" /></span>
+            <span class="ios-icon" aria-hidden="true"><Database :size="15" :stroke-width="2" /></span>
             <span class="ios-row-text">数据存储</span>
-            <span class="ios-chevron" aria-hidden="true">›</span>
+            <span class="ios-chevron" aria-hidden="true">
+              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                <polyline points="9 18 15 12 9 6"></polyline>
+              </svg>
+            </span>
           </button>
         </section>
 
