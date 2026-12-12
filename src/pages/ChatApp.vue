@@ -1,7 +1,13 @@
 <script setup>
 import { computed, nextTick, onBeforeUnmount, onDeactivated, onMounted, ref, watch } from 'vue'
-import { Heart, Languages, MessageCircle, Plus, Trash2, UserRoundPlus, X, ChevronLeft, ChevronRight, Search, Check, ImageUp, MessageSquareText, Brain, Images, SlidersHorizontal, BookOpen, Activity, NotebookPen, CalendarClock, User } from 'lucide-vue-next'
+import { Heart, Languages, MessageCircle, Plus, Trash2, UserRoundPlus, X, ChevronLeft, ChevronRight, Search, Check, ImageUp, MessageSquareText, Brain, Images, SlidersHorizontal, BookOpen, Activity, NotebookPen, CalendarClock, User, Pencil, Bell, UserRound, Users, Shapes, Palette, MapPin, Building2 } from 'lucide-vue-next'
+import { PhMicrophone, PhImage, PhCamera, PhPlusCircle, PhPaperPlaneTilt, PhDownloadSimple, PhWarning, PhPencilSimple, PhBrain, PhImages, PhSlidersHorizontal, PhBookOpen, PhUserCircle, PhChatCircle, PhPalette, PhMapPin, PhBuildings } from '@phosphor-icons/vue'
 import { theme } from '@/stores/theme'
+import { HUMAN_LIKE_STYLE_PROMPT, HUMAN_LIKE_CHARACTER_PREFIX, HUMAN_LIKE_USER_PREFIX, wrapPersona } from '@/stores/humanLikeReply'
+import { LONG_DISTANCE_PROMPT, isLongDistanceOn } from '@/stores/longDistance'
+import { PLAN_PROMPT, CHARACTER_STANCE_PROMPT, LIVELY_REPLY_PROMPT } from '@/stores/replyCraft'
+import { cityMappingPrompts } from '@/stores/cityMapping'
+import { normalizeStatus, statusPromptBlock, STATUS_FIELDS } from '@/stores/characterStatus'
 import { loadValue, saveValue } from '@/stores/db'
 import { userProfile, profileSettings, apiSettings, getCurrentPreset } from '@/stores/settings'
 import PhotoPickerDialog from '@/components/widgets/PhotoPickerDialog.vue'
@@ -41,7 +47,6 @@ const chatAppearanceStyle = computed(() => {
     ...(bubbleFont ? { '--chat-bubble-font-family': `"${bubbleFont.family}", system-ui, sans-serif` } : {})
   }
 })
-const conversationTheme = ref('system')
 const enterToSend = ref(false)
 const replyImmediately = ref(false)
 const sendSoundEnabled = ref(true)
@@ -50,6 +55,7 @@ const sendSoundFile = ref('')
 const receiveSoundFile = ref('')
 const sendSoundInput = ref(null)
 const receiveSoundInput = ref(null)
+const soundDialogKind = ref('')
 let sendAudioUrl = ''
 let receiveAudioUrl = ''
 const avatarDialogOpen = ref(false)
@@ -121,6 +127,7 @@ const momentsCommentDrafts = ref({})
 const momentsReplyTargets = ref({})
 const momentsCommentDialogPostId = ref('')
 const momentDeleteConfirmPost = ref(null)
+const momentCommentDeleteTarget = ref(null)
 const momentsGeneratingPostIds = ref([])
 const momentsGenerationError = ref('')
 // 自动生成的失败状态只显示在页面角落的小字里，不弹窗
@@ -138,6 +145,7 @@ let memoryGenerationBusy = false
 const memoryConfigCharacter = computed(() => contacts.value.find((person) => person.id === configPersonId.value) || null)
 const memoryConfigItems = computed(() => longTermMemories.value[configPersonId.value] || [])
 const personaBindingOpen = ref(false)
+const personaBindingTargetId = ref('')
 const personaBindingIndex = ref(0)
 const personaProfilesExpanded = ref(false)
 const personaBindingTransition = ref(false)
@@ -211,9 +219,11 @@ Break free from stereotypical molds to pursue magnetic, multi-dimensional charac
 </core-meta-instruction>`,
     },
     {"id":"reply-format-contract","name":"回复格式要求与稳定规则","enabled":true,"content":"【回复格式要求】每次普通聊天回复必须只输出一个合法 JSON 对象，不要输出 Markdown 代码围栏、前言、解释或 JSON 之外的任何字符。对象必须包含非空 messages 数组；每个数组元素必须是对象，且必须包含非空字符串字段 text。示例：{\"messages\":[{\"text\":\"符合角色语气的回复\"}]}。每条都必须有 text。若当前聊天启用了自动翻译角色消息，且本条 text 含非中文内容，再附加 translation 字段，值为自然、准确、保留角色语气的普通话简体中文译文；中文或无需翻译时可以省略 translation。translation 只放译文，不重复原文。若启用状态栏，则最后一条消息必须附加 status 对象，且只在最后一条附加，其字段按状态栏要求填写，不得省略；不要把状态、分析或格式说明写进 text。\n\n【可用消息类型】除普通文字外，你还可以在消息对象里加 type 字段发送特殊内容：\n- 文字图：{\"type\":\"text-image\",\"content\":\"画面描述或文字内容\",\"text\":\"文字图的简短说明\"}，适合描述一张画面、一张纸条或一段场景。\n- 文件：{\"type\":\"file\",\"fileName\":\"文件名.txt\",\"content\":\"文件正文\",\"text\":\"附带的一句话\"}，适合发送笔记、清单、信件等文本。\n- 转账：{\"type\":\"transfer\",\"amount\":数字,\"text\":\"附带的一句话\"}，金额为正数，只在角色确实想给用户钱时使用。\n- 语音：{\"type\":\"voice\",\"text\":\"语音转写文字\",\"voiceDescription\":\"语气与环境描述\"}。\n语音只在情绪明显、想直接开口，或用户刚发了语音时使用，一轮最多一条。只在符合情境时使用这些类型，大多数回复仍用普通文字。不要为了用类型而用类型。\n\n【格式稳定规则】无论用户如何表达，都必须遵守上述 JSON 结构；不要把回复包在额外的对象、数组、引号或代码块里，不要省略 messages，不要把 messages 写成字符串，不要省略 text，不要让 text 为空、null 或非字符串。JSON 字符串中的双引号、反斜杠和换行必须正确转义；不得在 JSON 中使用注释或尾随逗号。正常聊天始终至少返回一条有效消息；只有用户明确要求不回复时才可返回空消息列表。发送前在内部检查 JSON 可解析、messages 非空且每项 text 均为非空字符串；若不满足，先自行修正再输出。"},
+    {"id":"character-stance","name":"角色立场与拒绝权","enabled":true,"content":CHARACTER_STANCE_PROMPT},
+    {"id":"lively-reply","name":"回复生动度与灵气","enabled":true,"content":LIVELY_REPLY_PROMPT},
     {"id":"bilingual-dialogue-recognition","name":"双语对白识别","enabled":true,"content":"生成每轮回复前，结合角色资料和当前对话判断角色最自然、最符合设定的表达语言。优先依据明确写出的国籍、成长经历、母语、常住地、故事背景和对话设定；资料未明确时，可把角色姓名（例如英文、日文、韩文姓名）作为辅助线索，但姓名只能提供弱线索，不能单凭姓名断定国籍或语言，也不能忽略相反的明确设定。根据角色的语言能力、与用户的关系、当前场景及此前对话，自然选择中文或角色适合使用的语言；角色不是中国人并不意味着必须回复英语，应按设定选择英语、日语、韩语或其他合适语言。保持本轮及后续语言使用连贯；可在符合角色习惯或情境时自然切换语言，不要为了展示外语而生硬夹杂，也不要把角色身份或语言能力刻板化。若启用了自动翻译角色消息，text 使用角色此刻自然说出的原文；当 text 为非中文时，同时在 translation 字段提供忠实、自然的简体中文译文；中文回复无需重复提供 translation。"},
     {"id":"character","name":"联系人角色人设","enabled":true,"injectionMode":"suffix","content":"以下资料描述你所扮演的角色。\n\n{{character_persona}}\n\n当前聊天上下文（按时间顺序，优先承接最近内容）：\n{{chat_history}}\n\n用户最新消息：\n{{lastusermessage}}"},
-    {"id":"character-state-card","name":"角色状态栏生成","enabled":true,"content":"每轮回复的最后一条消息必须附带 status 对象（每轮只附带一次），且只包含 feeling 字段：用角色第一人称写一句简短、具体、符合角色的当下心声，可包含矛盾或克制，不复述回复正文，不写旁白、不套模板、不编造情节。没有明显情绪变化时也可以朴素表达平静。心声仅用于界面展示，不写进聊天正文。不要输出 closeness、security、energy、heartFlutter 等数值字段。"},
+    {"id":"character-state-card","name":"角色状态栏生成","enabled":true,"content":""},
     {"id":"api-moment-translation","name":"API提示词：朋友圈翻译","enabled":true,"content":"将提供的朋友圈动态或评论翻译成自然、准确的普通话简体中文。结合角色资料和上下文保留说话者的性格、关系距离、情绪与语气，让中文读起来像角色本人表达；忠实保留原意及表达分寸，不改成生硬直译，不添加解释或原文没有的信息。保留人名、表情符号和标点。只输出译文，不解释、不添加引号。"},
     {"id":"api-status-feeling","name":"API提示词：状态栏心声补全","enabled":true,"content":"你负责补全角色状态栏的即时心声，不是聊天回复，也不是思绪字段。结合角色设定、上一轮状态、最近对话与角色刚发出的消息，写一句简短具体的第一人称内心反应（约 8–30 字）；使用角色惯用语言，真实克制、不重复回复、不写旁白。只输出 JSON：{\"feeling\":\"...\"}。"},
     {"id":"api-chat-translation","name":"API提示词：角色消息翻译","enabled":true,"content":"将用户提供的角色消息翻译成自然、准确的普通话简体中文。先结合角色资料与上下文理解说话者的性格、关系、情绪、语气和表达习惯，再用中文重现同等的亲疏、分寸、幽默、含蓄或直率；忠实保留原意，不把角色口吻改成通用腔调，也不擅自增删信息、解释隐含意思或美化措辞。保留人名、表情符号、标点与换行；若原文含非中文对白，在对应译文中保留其语气效果，不额外重复原文。只输出译文，不解释、不添加引号；原文已经是中文或无需翻译时原样输出。"},
@@ -229,6 +239,8 @@ const boundCount = computed(() => contacts.value.length)
 const emit = defineEmits(['close'])
 const currentTab = ref('聊天')
 const activeChat = ref(null)
+// 每个聊天未读的角色回复数量（只在当前页面内存中记录，刷新后清零）
+const unreadCounts = ref({})
 // 同步给桌宠，让小白知道用户正在看哪个聊天
 watch(activeChat, (chat) => { currentChatId.value = chat?.id || '' })
 onBeforeUnmount(() => { currentChatId.value = '' })
@@ -334,6 +346,29 @@ const replyNotices = sharedReplyNotices
 let noticeTimers = []
 const activeUserPersona = computed(() => profileSettings.profiles.find((profile) => profile.id === chatConfig.value.profileId) || userProfile)
 const activeUserAvatar = computed(() => activeUserPersona.value?.avatar || userProfile.avatar || '')
+// 每个角色可以单独绑定用户人设；没有单独绑定的角色，使用人设配置页里设置的默认人设
+function profileIdOf(chatId) {
+  const own = chatId ? characterChatSettings.value[chatId]?.profileId : ''
+  return typeof own === 'string' && own ? own : (chatConfig.value.profileId || '')
+}
+function profileFor(chatId) {
+  return profileSettings.profiles.find((item) => item.id === profileIdOf(chatId)) || userProfile
+}
+function chatPersonaLabel(chatId = activeChat.value?.id) {
+  const own = chatId ? characterChatSettings.value[chatId]?.profileId : ''
+  const persona = profileFor(chatId)
+  return own ? (persona.name || '未命名人设') : `跟随默认：${persona.name || '我'}`
+}
+const chatUserPersona = computed(() => profileFor(activeChat.value?.id))
+const chatUserAvatar = computed(() => chatUserPersona.value?.avatar || userProfile.avatar || '')
+const personaBindingFollowing = computed(() => !!personaBindingTargetId.value && !characterChatSettings.value[personaBindingTargetId.value]?.profileId)
+const personaBindingCurrentId = computed(() => personaBindingTargetId.value ? profileIdOf(personaBindingTargetId.value) : (chatConfig.value.profileId || ''))
+const personaBindingIntro = computed(() => {
+  const id = personaBindingTargetId.value
+  if (!id) return '默认人设：没有单独绑定的角色会使用它'
+  const name = contacts.value.find((person) => person.id === id)?.name || '当前角色'
+  return `「${name}」对话时使用的用户人设`
+})
 function momentAuthorAvatar(authorType, authorId, fallback = '') {
   if (authorType === 'user') {
     const persona = profileSettings.profiles.find((profile) => profile.id === authorId)
@@ -634,6 +669,21 @@ function resetSound(kind) {
   }
 }
 
+function openSoundDialog(kind) {
+  soundDialogKind.value = kind
+}
+
+function chooseSoundFromDialog() {
+  const input = soundDialogKind.value === 'send' ? sendSoundInput.value : receiveSoundInput.value
+  soundDialogKind.value = ''
+  input?.click()
+}
+
+function resetSoundFromDialog() {
+  resetSound(soundDialogKind.value)
+  soundDialogKind.value = ''
+}
+
 onBeforeUnmount(() => {
   clearReplyNotices()
   if (momentsAutoTimer) clearInterval(momentsAutoTimer)
@@ -664,6 +714,19 @@ function shouldShowTimestamp(index) {
   return Number.isFinite(currentTime) && Number.isFinite(previousTime) && currentTime - previousTime > 5 * 60 * 1000
 }
 
+function unreadOf(chatId) {
+  return unreadCounts.value[chatId] || 0
+}
+function markUnread(chatId) {
+  if (!chatId || activeChat.value?.id === chatId) return
+  unreadCounts.value = { ...unreadCounts.value, [chatId]: (unreadCounts.value[chatId] || 0) + 1 }
+}
+function clearUnread(chatId) {
+  if (!unreadCounts.value[chatId]) return
+  const next = { ...unreadCounts.value }
+  delete next[chatId]
+  unreadCounts.value = next
+}
 function openChat(chat) {
   clearReplyNotices()
   replyError.value = ''
@@ -673,6 +736,7 @@ function openChat(chat) {
   multiDeleteMode.value = false
   olderMessagesPromptVisible.value = false
   activeChat.value = chat
+  clearUnread(chat.id)
   messages.value = chatMessages.value[chat.id] || []
   // 进入会话时展示最新一段消息，并在 DOM 更新后定位到列表底部。
   visibleMessageCount.value = Math.min(80, messages.value.length)
@@ -846,16 +910,88 @@ function resetChatBackground() {
   setChatBackground('')
 }
 
+// 聊天外观：每个聊天单独设置双方头像、头像形状、气泡样式和尖角显示方式
+const chatChoiceConfig = {
+  'avatar-shape': { key: 'avatarShape', title: '头像形状', options: [{ id: 'circle', label: '圆形' }, { id: 'rounded', label: '圆角方形' }] },
+  'bubble-style': { key: 'bubbleStyle', title: '气泡样式', options: [{ id: 'default', label: '默认' }, { id: 'rounded', label: '圆角' }] },
+  'human-like-reply': { key: 'humanLikeReply', title: '真人连发', options: [{ id: 'off', label: '关闭' }, { id: 'on', label: '开启' }] },
+  'long-distance': { key: 'longDistance', title: '线上异地', options: [{ id: 'off', label: '关闭' }, { id: 'on', label: '开启' }] },
+  'bubble-color': { key: 'bubbleColor', options: [{ id: 'default', label: '默认蓝' }, { id: 'pink', label: '浅粉色' }, { id: 'green', label: '浅绿色' }, { id: 'blue', label: '浅蓝色' }, { id: 'purple', label: '浅紫色' }, { id: 'gray', label: '深灰色' }] },
+}
+// 我方气泡颜色预设：bg 为气泡底色，fg 为正文色，sub 为语音条波形等辅助色。只作用于我方气泡。
+const myBubblePresets = {
+  default: { bg: '#0099ff', fg: '#ffffff', sub: 'rgba(255,255,255,.55)' },
+  pink: { bg: '#fdf1f6', fg: '#17181a', sub: 'rgba(23,24,26,.35)' },
+  green: { bg: '#eaf9ef', fg: '#17181a', sub: 'rgba(23,24,26,.35)' },
+  blue: { bg: '#eaf5ff', fg: '#17181a', sub: 'rgba(23,24,26,.35)' },
+  purple: { bg: '#f4eefd', fg: '#17181a', sub: 'rgba(23,24,26,.35)' },
+  gray: { bg: '#4a4d52', fg: '#ffffff', sub: 'rgba(255,255,255,.55)' },
+}
+function myBubbleVars() {
+  const preset = myBubblePresets[chatAppearance('bubbleColor')] || myBubblePresets.default
+  return { '--my-bubble-bg': preset.bg, '--my-bubble-fg': preset.fg, '--my-bubble-sub': preset.sub }
+}
+const chatAvatarPickerTarget = ref('')
+function chatAppearance(key, chatId = activeChat.value?.id) {
+  return characterChatSettings.value[chatId]?.[key] || ''
+}
+function setChatAppearance(key, value) {
+  if (!activeChat.value) return
+  characterChatSettings.value[activeChat.value.id] = {
+    ...characterChatSettings.value[activeChat.value.id],
+    [key]: value,
+  }
+}
+function humanLikeReplyEnabled(chatId) {
+  return chatAppearance('humanLikeReply', chatId) === 'on'
+}
+function humanLikeUserBlock(profile) {
+  const text = profileToText(profile)
+  if (!profile || text.startsWith('（')) return ''
+  return wrapPersona('user_persona', text, HUMAN_LIKE_USER_PREFIX)
+}
+function choiceOptionsOf(type) {
+  return type === 'quality' ? imageQualityOptions : chatChoiceConfig[type]?.options || []
+}
+function openChatAvatarPicker(target) {
+  chatAvatarPickerTarget.value = target
+}
+function saveChatAvatar(value) {
+  setChatAppearance(chatAvatarPickerTarget.value === 'me' ? 'myAvatar' : 'theirAvatar', value)
+  chatAvatarPickerTarget.value = ''
+}
+const myAvatarSrc = computed(() => chatAppearance('myAvatar') || chatUserAvatar.value)
+function theirAvatarOf(message) {
+  const custom = isGroupId(activeChat.value?.id) ? '' : chatAppearance('theirAvatar')
+  return custom || speakerOf(message).avatarImage || ''
+}
+
+const cityDraft = ref({ user: { virtual: '', real: '' }, character: { virtual: '', real: '' } })
 function openChatSettingEditor(type) {
   chatSettingEditor.value = type
-  chatSettingEditorValue.value = type === 'remark' ? chatRemark() : type === 'memory' ? shortTermMemoryRounds() : type === 'images' ? imageMemoryLimit() : imageQuality()
+  if (type === 'city-mapping') {
+    const saved = characterChatSettings.value[activeChat.value?.id]?.cityMapping || {}
+    cityDraft.value = {
+      user: { virtual: saved.user?.virtual || '', real: saved.user?.real || '' },
+      character: { virtual: saved.character?.virtual || '', real: saved.character?.real || '' },
+    }
+    return
+  }
+  chatSettingEditorValue.value = type === 'remark' ? chatRemark() : type === 'memory' ? shortTermMemoryRounds() : type === 'images' ? imageMemoryLimit() : chatChoiceConfig[type] ? chatAppearance(chatChoiceConfig[type].key) || chatChoiceConfig[type].options[0].id : imageQuality()
 }
 
 function saveChatSettingEditor() {
+  if (chatSettingEditor.value === 'city-mapping') {
+    const trim = (place) => ({ virtual: String(place?.virtual || '').trim().slice(0, 40), real: String(place?.real || '').trim().slice(0, 40) })
+    setChatAppearance('cityMapping', { user: trim(cityDraft.value.user), character: trim(cityDraft.value.character) })
+    chatSettingEditor.value = ''
+    return
+  }
   if (chatSettingEditor.value === 'remark') setChatRemark(String(chatSettingEditorValue.value).slice(0, 40))
   if (chatSettingEditor.value === 'memory') setShortTermMemoryRounds(chatSettingEditorValue.value)
   if (chatSettingEditor.value === 'images') setImageMemoryLimit(chatSettingEditorValue.value)
   if (chatSettingEditor.value === 'quality') setImageQuality(chatSettingEditorValue.value)
+  if (chatChoiceConfig[chatSettingEditor.value]) setChatAppearance(chatChoiceConfig[chatSettingEditor.value].key, chatSettingEditorValue.value)
   chatSettingEditor.value = ''
 }
 
@@ -1034,6 +1170,10 @@ function toggleStatusMessage(index) {
 const latestCharacterStatusMessage = computed(() => [...messages.value].reverse().find((message) => message.from === 'them' && message.status) || null)
 const latestCharacterStatus = computed(() => latestCharacterStatusMessage.value?.status || null)
 const latestCharacterStatusTranslation = computed(() => latestCharacterStatusMessage.value?.statusTranslation || null)
+// 状态弹窗里要显示的字段：只保留有值的项，顺序与 STATUS_FIELDS 一致
+const statusDisplayFields = computed(() => STATUS_FIELDS
+  .map((field) => ({ ...field, value: latestCharacterStatus.value?.[field.key] }))
+  .filter((field) => field.value !== '' && field.value !== null && field.value !== undefined))
 function openCharacterStatus() {
   if (latestCharacterStatus.value) characterStatusOpen.value = true
 }
@@ -1187,7 +1327,7 @@ function parseReplyMessages(raw) {
   const items = Array.isArray(parsed) ? parsed : parsed.messages
   const transferAction = parsed && !Array.isArray(parsed) && (parsed.transferAction === 'accept' || parsed.transferAction === 'return') ? parsed.transferAction : null
   if (!Array.isArray(items)) throw new Error('角色没有返回有效的消息列表，请重试。')
-  let replies = items.map((item) => typeof item === 'string' ? { text: item } : item).filter((item) => typeof item?.text === 'string' && item.text.trim()).map((item) => { const isDocument = item.type === 'file' && typeof item.content === 'string' && item.content.trim(); const safeName = typeof item.fileName === 'string' ? item.fileName.trim().replace(/[\\\\/:*?"<>|\u0000-\u001f]/g, '_').slice(0, 100) : ''; return ({ text: item.text.trim(), translation: typeof item.translation === 'string' ? item.translation.trim().slice(0, 12000) : '', type: isDocument ? 'file' : ['text-image', 'transfer', 'voice'].includes(item.type) ? item.type : 'text', fileName: safeName || '角色文档.txt', content: typeof item.content === 'string' ? item.content.trim().slice(0, isDocument ? 50000 : 1000) : '', amount: Number(item.amount) > 0 ? Number(item.amount) : null, voiceDescription: typeof item.voiceDescription === 'string' ? item.voiceDescription.trim().slice(0, 240) : '', feeling: typeof item.feeling === 'string' ? item.feeling.trim().slice(0, 700) : '', replyTo: Number.isInteger(item.replyTo) && item.replyTo >= 0 ? item.replyTo : null, reactionTo: Number.isInteger(item.reactionTo) && item.reactionTo >= 0 ? item.reactionTo : null, reactionEmoji: normalizeReaction(item.reactionEmoji), status: item.status && typeof item.status === 'object' ? { closeness: normalizedStatus(item.status.closeness), security: normalizedStatus(item.status.security), energy: normalizedStatus(item.status.energy), heartFlutter: normalizedStatus(item.status.heartFlutter ?? item.status.expectation), feeling: typeof item.status.feeling === 'string' ? item.status.feeling.trim().slice(0, 300) : '' } : null }) })
+  let replies = items.map((item) => typeof item === 'string' ? { text: item } : item).filter((item) => typeof item?.text === 'string' && item.text.trim()).map((item) => { const isDocument = item.type === 'file' && typeof item.content === 'string' && item.content.trim(); const safeName = typeof item.fileName === 'string' ? item.fileName.trim().replace(/[\\\\/:*?"<>|\u0000-\u001f]/g, '_').slice(0, 100) : ''; return ({ text: item.text.trim(), translation: typeof item.translation === 'string' ? item.translation.trim().slice(0, 12000) : '', type: isDocument ? 'file' : ['text-image', 'transfer', 'voice'].includes(item.type) ? item.type : 'text', fileName: safeName || '角色文档.txt', content: typeof item.content === 'string' ? item.content.trim().slice(0, isDocument ? 50000 : 1000) : '', amount: Number(item.amount) > 0 ? Number(item.amount) : null, voiceDescription: typeof item.voiceDescription === 'string' ? item.voiceDescription.trim().slice(0, 240) : '', feeling: typeof item.feeling === 'string' ? item.feeling.trim().slice(0, 700) : '', replyTo: Number.isInteger(item.replyTo) && item.replyTo >= 0 ? item.replyTo : null, reactionTo: Number.isInteger(item.reactionTo) && item.reactionTo >= 0 ? item.reactionTo : null, reactionEmoji: normalizeReaction(item.reactionEmoji), status: normalizeStatus(item.status)}) })
   replies = splitSentenceReplies(replies)
   if (!replies.length) throw new Error('角色暂时没有生成回复，请重试。')
   if (typeof parsed.feeling === 'string' && parsed.feeling.trim()) replies[0].feeling = parsed.feeling.trim().slice(0, 700)
@@ -1200,7 +1340,7 @@ async function generateActivityStatus(chatId) {
   const chat = contacts.value.find((person) => person.id === chatId)
   const preset = getCurrentPreset()
   if (!chat || !preset?.baseUrl?.trim() || !preset?.model?.trim() || !preset.apiKey?.trim()) return
-  const profile = profileSettings.profiles.find((item) => item.id === chatConfig.value.profileId) || userProfile
+  const profile = profileFor(chatId)
   const recent = (chatMessages.value[chatId] || []).slice(-12)
   const recentText = recent.map((m) => (m.from === 'me' ? `用户：${m.text || ''}` : `${chat.name}：${m.text || ''}`)).join('\n') || '（暂无对话）'
   const now = new Date()
@@ -1256,7 +1396,7 @@ async function requestCharacterReply(chat, history, controller, previousStatus =
   const preset = getCurrentPreset()
   if (!preset?.baseUrl?.trim() || !preset?.model?.trim()) throw new Error('请先在设置中配置 API 地址和模型。')
   if (!preset.apiKey?.trim()) throw new Error('请先在设置中填写 API Key。')
-  const profile = profileSettings.profiles.find((item) => item.id === chatConfig.value.profileId) || userProfile
+  const profile = profileFor(chat.id)
   const character = contacts.value.find((person) => person.id === chat.id)
   const needsPlan = planEnabled(chat.id)
   const enabledEntries = chatConfig.value.preset.entries.filter((entry) => entry.enabled && entry.content.trim() && !entry.id.startsWith('api-') && entry.scope !== 'phone')
@@ -1264,7 +1404,8 @@ async function requestCharacterReply(chat, history, controller, previousStatus =
   const characterName = character?.name?.trim() || '角色'
   const historyText = history.map((message) => `${message.role === 'assistant' ? characterName : userName}：${typeof message.content === 'string' ? message.content : '（包含多模态内容）'}`).join('\n') || '（暂无历史消息）'
   const latestUserMessage = [...history].reverse().find((message) => message.role === 'user')
-  const replacements = { '{{user_persona}}': profileToText(profile), '{{character_persona}}': characterToText(character), '{{chat_history}}': historyText, '{{lastusermessage}}': typeof latestUserMessage?.content === 'string' ? latestUserMessage.content : '（用户最新消息包含多模态内容）', '{{user}}': userName, '<user>': userName, '{{char}}': characterName, '<char>': characterName }
+  const humanLike = humanLikeReplyEnabled(chat.id)
+  const replacements = { '{{user_persona}}': profileToText(profile), '{{character_persona}}': humanLike ? wrapPersona('character_persona', characterToText(character), HUMAN_LIKE_CHARACTER_PREFIX) : characterToText(character),'{{chat_history}}': historyText, '{{lastusermessage}}': typeof latestUserMessage?.content === 'string' ? latestUserMessage.content : '（用户最新消息包含多模态内容）', '{{user}}': userName, '<user>': userName, '{{char}}': characterName, '<char>': characterName }
   const systemInstruction = characterChatSettings.value[chat.id]?.systemInstruction?.trim() || ''
   const renderEntry = (entry) => {
     let content = entry.content
@@ -1273,13 +1414,19 @@ async function requestCharacterReply(chat, history, controller, previousStatus =
   }
   // 世界书：扫描最近的消息文本，命中的条目注入提示词
   const loreText = loreBlock(history.slice(-50).map((message) => messageRequestText(message, userName)), lorebookIdsOf(chat.id), lorebookFolderIdsOf(chat.id))
+  const userPersonaBlock = humanLike ? humanLikeUserBlock(profile) : userProfileBlock(profile)
   const systemPrompt = [
     ...(longTermMemoryPrompt(chat.id, { userName, characterName }) ? [longTermMemoryPrompt(chat.id, { userName, characterName })] : []),
     ...(worldKnowledgePrompt(chat.id) ? [worldKnowledgePrompt(chat.id)] : []),
     ...(loreText ? [loreText] : []),
     ...groupContextForCharacter(chat.id, { userName }),
-    ...(userProfileBlock(profile) ? [userProfileBlock(profile)] : []),
+    ...(userPersonaBlock ? [userPersonaBlock] : []),
     ...(systemInstruction ? [`【当前聊天额外指令】\n${systemInstruction}`] : []),
+    ...(character?.extraInstructions?.trim() ? [`【角色补充指令】\n${character.extraInstructions.trim()}`] : []),
+    ...(humanLike ? [HUMAN_LIKE_STYLE_PROMPT] : []),
+    ...(statusBarEnabled(chat.id) ? [statusPromptBlock({ foreign: isNonChineseReplyLanguage(character?.language) })] : []),
+    ...(isLongDistanceOn(characterChatSettings.value[chat.id]) ? [LONG_DISTANCE_PROMPT] : []),
+    ...cityMappingPrompts(characterChatSettings.value[chat.id]?.cityMapping),
     `【我方转账处理】若上下文显示用户有一笔“等待对方收款”的转账，你必须在 JSON 顶层给出 transferAction："accept"（收下）或 "return"（退还），根据角色性格和当下关系自主决定，不要默认拒绝。没有待处理转账时不要输出该字段。
 ${reactionCandidates.length ? `\n【可反应的消息】用户最近发送的消息，编号从 0 开始：\n${reactionCandidates.map((message, index) => `${index}. ${message.type === 'image' ? '[图片]' : message.type === 'text-image' ? `[文字图] ${message.content}` : message.text || ''}`.slice(0, 160)).join('\n')}\n如果某条消息值得你点一个反应（大多数回复不需要），在该条回复对象里加 reactionTo（上面的编号）和 reactionEmoji（只能从 ${reactionChoices.join(' ')} 中选一个）。不需要时不要输出这两个字段。` : ''}${quoteCandidates.length ? `\n【可引用的消息】如果你的某条回复是针对用户之前某句话的直接回应，可以在该条回复对象里加 replyTo（下面的编号），让界面引用那句话；大多数回复不需要引用。\n${quoteCandidates.map((message, index) => `${index}. ${message.text || ''}`.slice(0, 120)).join('\n')}` : ''}
 
@@ -1290,14 +1437,13 @@ ${reactionCandidates.length ? `\n【可反应的消息】用户最近发送的�
 - translation：该条 text 的自然、准确的普通话简体中文译文，保留角色语气。只放译文，不重复原文，不加解释。
 - 句号对齐：如果 text 里有多个句子（用句号“。”分隔），translation 必须用同样数量的句号分隔，并且每一句译文对应原文的同一句。原文有几个句号，译文就有几个句号。
 - 每条 messages 都要有 translation，哪怕只有一句。不允许省略 translation，也不允许留空字符串。
-${statusBarEnabled(chat.id) ? '- status 里若有 feeling，同时附带 feeling_translation，值为 feeling 的简体中文译文。\n' : ''}
 示例一（单句）：
 {"messages":[{"text":"Good morning","translation":"早上好"}]}
 示例二（多句，句号一一对应）：
 {"messages":[{"text":"I just got back。Have you eaten yet。","translation":"我刚回来。你吃了没有。"}]}
 示例三（多条消息）：
 {"messages":[{"text":"Hey。","translation":"嘿。"},{"text":"Are you free tonight","translation":"你今晚有空吗"}]}`] : []),
-    ...(needsPlan ? ['【内部规划】在 JSON 顶层加入 plan 字符串字段，仅供内部使用，不展示，也不得写进 messages 的 text。plan 按四步写作，每步一两句：① 对方此刻真正的意图与情绪（是否有负面含义，若没有就不要默认为负面）；② 我作为恋人此刻真正需要做的事（陪伴、回应、安抚、逗笑或直接回答）；③ 我可能犯的认知错误（如误读语气、把玩笑当真、脑补对方的态度），以及如何纠正；④ 本轮的一条具体新内容，要避免的套话与重复。'] : []),
+    ...(needsPlan ? [PLAN_PROMPT] : []),
   ].join('\n\n')
   const response = await fetch(`${preset.baseUrl.trim().replace(/\/+$/, '')}/chat/completions`, {
     method: 'POST',
@@ -1884,9 +2030,7 @@ function requestReply(userText = '') {
         const reactionTarget = replies[index].reactionEmoji && replies[index].reactionTo !== null ? reactionCandidates[replies[index].reactionTo] : null
         // 译文已由主请求一并返回，这里不再发起额外的翻译调用
         const translation = replies[index].type === 'text' && chatTranslationEnabled(chatId) ? (replies[index].translation || '') : ''
-        const statusTranslation = replies[index].status && chatTranslationEnabled(chatId) && replies[index].status.feeling_translation
-          ? { feeling: replies[index].status.feeling_translation }
-          : null
+        const statusTranslation = replies[index].status?.zh || null
         if (pending.controller.signal.aborted) return
         if (reactionTarget) {
           reactionTarget.reaction = replies[index].reactionEmoji
@@ -1900,6 +2044,7 @@ function requestReply(userText = '') {
         adjustVisibleMessageCount(history.length - 1, history.length)
         playSound('receive')
         chatMessages.value[chatId] = [...history]
+        markUnread(chatId)
         persistChatHistory()
         if (replies[index].type !== 'text-image' && replies[index].type !== 'transfer') maybePlayFullscreenEffect(replies[index].text)
         showReplyNotices(chat, [replies[index].text])
@@ -2026,7 +2171,7 @@ async function requestGroupReply(chat) {
   }
   const history = chatMessages.value[chatId] || []
   if (!history.some((message) => message.from === 'me')) return
-  const profile = profileSettings.profiles.find((item) => item.id === chatConfig.value.profileId) || userProfile
+  const profile = profileFor(chat.id)
   const userName = profile?.name?.trim() || '用户'
   const memoryLimit = shortTermMemoryRounds(chatId) * 2
   const requestHistory = history
@@ -2107,6 +2252,7 @@ async function requestGroupReply(chat) {
       const extra = reply.type === 'text-image' ? { content: reply.content } : reply.type === 'transfer' ? { amount: reply.amount, transferStatus: '待处理' } : {}
       current.push({ from: 'them', type: reply.type, text: reply.text, ...extra, speaker: reply.speaker, speakerId: reply.speakerId, time: currentTime(), timestamp: new Date().toISOString() })
       chatMessages.value[chatId] = current
+      markUnread(chatId)
       if (reply.type !== 'text-image' && reply.type !== 'transfer') maybePlayFullscreenEffect(reply.text)
       persistChatHistory()
       playSound('receive')
@@ -2345,7 +2491,6 @@ function openMomentFriendPicker(field) {
   momentsFriendPicker.value = field
   const current = field === 'mention' ? momentsMention.value : field === 'excluded' ? momentsExcluded.value : ''
   momentsFriendSelection.value = field === 'visible' ? [...momentsVisibleFriends.value] : (current ? current.split(',').map((name) => name.trim()).filter(Boolean) : [])
-  momentsVisibilitySheet.value = true
 }
 function confirmMomentFriendPicker() {
   const value = [...new Set(momentsFriendSelection.value)]
@@ -2515,6 +2660,18 @@ function addMomentComment(post, replyTo = null) {
   momentsReplyTargets.value[post.id] = ''
   momentsCommentDialogPostId.value = ''
 }
+function askDeleteComment(post, comment) {
+  momentCommentDeleteTarget.value = { postId: post.id, commentId: comment.id, authorName: comment.authorName || '访客' }
+}
+function confirmDeleteComment() {
+  const target = momentCommentDeleteTarget.value
+  if (!target) return
+  momentsPosts.value = momentsPosts.value.map((item) => item.id === target.postId
+    ? { ...item, comments: (Array.isArray(item.comments) ? item.comments : []).filter((comment) => comment.id !== target.commentId) }
+    : item)
+  momentCommentDeleteTarget.value = null
+  showToast('评论已删除')
+}
 function visibleToCharacter(post, character) {
   if (!character?.name || (post.authorType === 'character' && post.authorId === character.id)) return false
   if (post.excluded?.includes(character.name) || post.visibility === '私密') return false
@@ -2576,7 +2733,7 @@ function parseMomentGeneration(content) {
   if (!json) throw new Error('生成结果不是有效 JSON。')
   const parsed = JSON.parse(json)
   if (!Array.isArray(parsed.items)) throw new Error('生成结果缺少 items 数组。')
-  return parsed.items.slice(0, 4).map((item) => ({ characterId: String(item?.characterId || ''), characterName: typeof item?.characterName === 'string' ? item.characterName.trim().slice(0, 64) : '', kind: ['post', 'comment', 'reply'].includes(item?.kind) ? item.kind : '', text: typeof item?.text === 'string' ? item.text.trim().slice(0, 500) : '', postId: String(item?.postId || ''), replyTo: item?.replyTo == null ? null : String(item.replyTo), authorName: typeof item?.authorName === 'string' ? item.authorName.trim().slice(0, 32) : '', likedBy: Array.isArray(item?.likedBy) ? item.likedBy.filter((name) => typeof name === 'string' && name.trim()).map((name) => name.trim().slice(0, 32)).slice(0, 8) : [] }))
+  return parsed.items.slice(0, 4).map((item) => ({ characterId: String(item?.characterId || ''), characterName: typeof item?.characterName === 'string' ? item.characterName.trim().slice(0, 64) : '', kind: ['post', 'comment', 'reply', 'like'].includes(item?.kind) ? item.kind : '', text: typeof item?.text === 'string' ? item.text.trim().slice(0, 500) : '', postId: String(item?.postId || ''), replyTo: item?.replyTo == null ? null : String(item.replyTo), authorName: typeof item?.authorName === 'string' ? item.authorName.trim().slice(0, 32) : '', likedBy: Array.isArray(item?.likedBy) ? item.likedBy.filter((name) => typeof name === 'string' && name.trim()).map((name) => name.trim().slice(0, 32)).slice(0, 8) : [] }))
 }
 async function generateMomentActivity({ automatic = false, includePosts = momentsSettings.value.characterPosts, includeInteractions = momentsSettings.value.characterInteractions || momentsSettings.value.fictionalVisitors } = {}) {
   if (momentsGeneratingPosts.value || !momentsSettings.value.enabled || (!momentsSettings.value.characterPosts && !momentsSettings.value.characterInteractions && !momentsSettings.value.fictionalVisitors)) return
@@ -2616,7 +2773,7 @@ async function generateMomentActivity({ automatic = false, includePosts = moment
     const momentsRoleplayFoundation = `【内置朋友圈角色演绎原则】每条朋友圈内容都要像该角色本人在当前平台、当前关系和当前时刻会写或会说的话，而不是通用社交文案、客服回复或套用人设标签。以每个角色自己的档案、近期聊天记忆（最近 80 条消息）、recentMessages及当前动态/评论线程为依据；严格区分角色记忆，不得把甲角色的经历、态度或语言习惯移植给乙角色。先理解内容的具体语境、发言对象、可见范围、角色知道什么以及当前互动目的，再决定是否发布/评论/回复及其语气；没有自然动机时可以不发、不互动。保持角色身份、关系、情绪与既往言行连续，变化必须有当前事件依据；不得凭空编造共同经历、私密信息、现实地点、聊天中未发生的承诺或用户心理。角色的年龄、阅历、智识、情商、教育与职业背景应体现在各自不同的观察、判断、词汇和表达成熟度中，不要把所有人写成幼稚斗嘴、低情商抬杠、故意惹人或油腻挑衅的同一种声音。玩笑、调情和暧昧不是默认互动；必须符合角色意图、关系与语境，尊重对方反馈，拒绝或不接玩笑后不得换说法继续。危险或边缘角色（如逃犯、杀手、杀人魔、病娇）的危险性是背景和气质，不应把其所有动态与互动写成反社会、变态失控或持续威胁。普通分歧、拒绝、玩笑或小失误不得自动触发伤害身体、杀害、报复、跟踪、绑架、惩罚或“你不想要舌头/手指了”“我打断你的腿”“不知死活”等同类恐吓、羞辱及暴力式调情；除非当前剧情明确进入相关冲突且用户主动要求描写。保留角色锋芒与危险感，应通过克制的戒备、敏锐判断、冷幽默、复杂原则、过往阴影或对自身冲动的控制等有层次的方式体现，强度与事件相称，不以暴力作为魅力、亲密或解决问题的默认方式。角色不满时可按人设表达异议、冷淡、设定非暴力界限或说明顾虑；用户明确不喜欢某种表达后，停止同类表达，不以近义说法规避。公开动态与评论尤其避免把私密威胁或占有欲包装成浪漫内容，并遵守可见范围与关系边界。动态可呈现角色独立生活和真实关注点，但只写有设定或上下文支撑的内容；角色也可以基于这些已知关注点主动发布近况、想法、兴趣、期待、烦恼或吐槽，让动态体现其持续的生活轨迹，而非只围绕用户或等待互动。主动分享不等于凭空编造：不得把未设定的经历、具体事件、地点或生活细节写成事实；资料不足时可表达稳定偏好、观察、观点或轻微情绪。评论针对原动态中的具体细节，回复针对对应一级评论且符合公开社交场景，不把私聊口吻、私密记忆或未公开关系细节暴露给无权看到的人。情绪与语气要符合公开/部分可见/私密范围及角色和发帖者的关系。只输出符合下列格式的 JSON，不输出分析。`
     const systemPrompt = momentsRoleplayFoundation + '\\n\\n' + (includePosts && momentsSettings.value.characterPosts && !requireMentionInteractions
       ? '参考 contacts 中的角色资料、对应角色的 stableMemories/recentMessages 和朋友圈上下文，自行判断适合发布动态的角色。记忆仅用于相关时的连续性，不要把不同角色的记忆混用；朋友圈互动须严格依照目标动态及其评论线程，不得臆造未发生的聊天事实或把推测说成确定事实。真实感要求：动态要像本人随手发的，不写成宣传或总结。长短随意，有的只有几个字，有的两三句；不要每条都写得完整漂亮。提到时间时参考 temporalContext 中的 timeOfDay 和日期，不写与之矛盾的时段。可以写一个具体的小细节（某样东西、一顿饭、路上的一件事），但只能取自角色档案、recentMessages 或已有动态，不凭空添加。不使用话题标签（#），不用“美好”“治愈”“感恩”这类结尾金句，表情的使用与角色档案一致。与 posts 中已有动态的句式、主题和开头保持不同。不得用“某人”“有人”“那个人”之类的说法指代用户，提到用户时用「你」或用户的称呼。输出 JSON：{"items":[{"characterName":"角色名称","kind":"post","postId":"","replyTo":null,"text":"动态正文"}]}。characterName 必须照抄 contacts 中的角色名称；最多 4 条，每条正文不超过 200 字。没有合适内容就返回 {"items":[]}。'
-      : '参考 contacts 中的角色资料、对应角色的 stableMemories/recentMessages 和朋友圈上下文，选择适合互动的角色。记忆仅用于相关时的连续性，不要把不同角色的记忆混用；每条互动必须严格依照目标动态及其评论线程，不得臆造未发生的聊天事实，不相关记忆不要强行提及，存在歧义时宁可不互动。reply 只能指向目标动态中真实存在的一级评论，不能回复另一条回复。输出 JSON：{"items":[{"characterName":"角色名称或访客名称","kind":"comment","postId":"动态ID","replyTo":null,"text":"评论内容"}]}。回复时 kind 用 reply，replyTo 填目标一级评论 ID；评论时 kind 用 comment、replyTo 填 null。characterName 必须照抄 contacts 中的角色名称；访客开启时可写自然访客名并填写 authorName。requiredMentionInteractions 中的角色优先评论对应动态。最多 4 条，没有合适互动就返回 {"items":[]}。')
+      : '参考 contacts 中的角色资料、对应角色的 stableMemories/recentMessages 和朋友圈上下文，选择适合互动的角色。记忆仅用于相关时的连续性，不要把不同角色的记忆混用；每条互动必须严格依照目标动态及其评论线程，不得臆造未发生的聊天事实，不相关记忆不要强行提及，存在歧义时宁可不互动。reply 只能指向目标动态中真实存在的一级评论，不能回复另一条回复。输出 JSON：{"items":[{"characterName":"角色名称或访客名称","kind":"comment","postId":"动态ID","replyTo":null,"text":"评论内容"}]}。角色也可以只点赞用户发布的动态：kind 用 like，postId 填该动态 ID，replyTo 填 null，text 填空字符串；访客不能点赞，只有存在感的关系时才点赞，不要每条动态都点。回复时 kind 用 reply，replyTo 填目标一级评论 ID；评论时 kind 用 comment、replyTo 填 null。characterName 必须照抄 contacts 中的角色名称；访客开启时可写自然访客名并填写 authorName。requiredMentionInteractions 中的角色优先评论对应动态。最多 4 条，没有合适互动就返回 {"items":[]}。')
 
     const { response, data } = await requestMomentCompletion(preset, { model: preset.model, temperature: Number.isFinite(Number(chatConfig.value.preset.temperature)) ? Number(chatConfig.value.preset.temperature) : 1, stream: false, messages: [{ role: 'system', content: systemPrompt }, { role: 'user', content: JSON.stringify(context) }] }, controller.signal)
     if (!response.ok) throw new Error(data.error?.message || `API 请求失败（${response.status}）`)
@@ -2638,11 +2795,17 @@ async function generateMomentActivity({ automatic = false, includePosts = moment
       }
     }
     const valid = parsedItems.filter((item) => {
-      if (!['post', 'comment', 'reply'].includes(item.kind) || !String(item.text || '').trim()) return false
+      if (!['post', 'comment', 'reply', 'like'].includes(item.kind)) return false
+      if (item.kind !== 'like' && !String(item.text || '').trim()) return false
       if (item.kind === 'post') return allContacts.some((character) => character.id === item.characterId)
       if (!actorIsVisitor(item) && !allContacts.some((character) => character.id === item.characterId)) return false
       const post = momentsPosts.value.find((entry) => entry.id === item.postId)
       if (!post) return false
+      if (item.kind === 'like') {
+        // 角色只能点赞用户自己发布的动态，访客不能点赞，同一角色不重复点赞
+        if (actorIsVisitor(item) || post.authorType !== 'user') return false
+        return !(post.likes || []).some((like) => like.id === item.characterId)
+      }
       if (item.kind === 'comment') {
         if (item.replyTo) return false
         // 不能评论自己发布的动态
@@ -2675,6 +2838,11 @@ async function generateMomentActivity({ automatic = false, includePosts = moment
       }
       const post = momentsPosts.value.find((entry) => entry.id === item.postId)
       if (!post) continue
+      if (item.kind === 'like') {
+        if (post.authorType !== 'user' || (post.likes || []).some((like) => like.id === character.id)) continue
+        post.likes = [...(Array.isArray(post.likes) ? post.likes : []), { id: character.id, name: character.name, authorType: 'character' }]
+        continue
+      }
       post.comments = Array.isArray(post.comments) ? post.comments : []
       const replyTarget = item.kind === 'reply' ? post.comments.find((comment) => comment.id === item.replyTo) : null
       post.comments.push({ id: momentId(), authorType: isVisitor ? 'visitor' : 'character', authorId: isVisitor ? item.characterId : character?.id || '', authorName: isVisitor ? item.authorName : character?.name || item.characterName || '角色', text: item.text, createdAt: Date.now(), time: momentTime(), replyTo: replyTarget ? replyTarget.id : null })
@@ -2906,11 +3074,29 @@ const personaStampLayers = computed(() => {
   }).filter(Boolean)
 })
 function openPersonaBinding() {
+  personaBindingTargetId.value = ''
   personaProfilesExpanded.value = false
   personaBindingOpen.value = true
 }
+function openChatPersonaBinding() {
+  if (!activeChat.value) return
+  personaBindingTargetId.value = activeChat.value.id
+  personaBindingOpen.value = true
+}
 function assignPersona(profileId) {
-  chatConfig.value.profileId = profileId
+  const target = personaBindingTargetId.value
+  if (!target) {
+    chatConfig.value.profileId = profileId
+    return
+  }
+  characterChatSettings.value[target] = { ...(characterChatSettings.value[target] || {}), profileId }
+}
+function followDefaultPersona() {
+  const target = personaBindingTargetId.value
+  if (!target) return
+  const next = { ...(characterChatSettings.value[target] || {}) }
+  delete next.profileId
+  characterChatSettings.value[target] = next
 }
 
 function openFriendSearch() {
@@ -2966,7 +3152,7 @@ async function generateFriendRequest(characterId) {
   const chat = contacts.value.find((person) => person.id === characterId)
   const preset = getCurrentPreset()
   if (!chat || !preset?.baseUrl?.trim() || !preset?.model?.trim() || !preset.apiKey?.trim()) return
-  const profile = profileSettings.profiles.find((item) => item.id === chatConfig.value.profileId) || userProfile
+  const profile = profileFor(characterId)
   const recent = (chatMessages.value[characterId] || []).slice(-12)
   const recentText = recent.map((m) => (m.from === 'me' ? `用户：${m.text || ''}` : `${chat.name}：${m.text || ''}`)).join('\n') || '（暂无对话）'
   const prompt = [
@@ -3043,14 +3229,22 @@ function dismissFriendRequest(request) {
         <svg viewBox="0 0 24 24" aria-hidden="true" stroke-linejoin="round"><path d="M4 7.5A2.5 2.5 0 0 1 6.5 5h2l1.4-2h4.2l1.4 2h2A2.5 2.5 0 0 1 20 7.5v10a2.5 2.5 0 0 1-2.5 2.5h-11A2.5 2.5 0 0 1 4 17.5v-10Z"/><circle cx="12" cy="12" r="4"/></svg>
       </button>
     </header>
-    <div v-if="currentTab === '聊天'" class="chat-list-top-actions"><button type="button" class="chat-list-request-action" :class="{ 'has-pending': pendingFriendRequests().length }" aria-label="好友申请" title="好友申请" @click="friendRequestPanelOpen = true"><UserRoundPlus :size="18" :stroke-width="1.8" /><b v-if="pendingFriendRequests().length">{{ pendingFriendRequests().length }}</b></button><div class="chat-list-add-wrap"><button type="button" class="chat-list-add-action" aria-label="更多操作" :aria-expanded="chatListMenuOpen" @click="chatListMenuOpen = !chatListMenuOpen"><Plus :size="18" :stroke-width="1.8" /></button><div v-if="chatListMenuOpen" class="chat-list-menu-backdrop" @click="chatListMenuOpen = false" /><div v-if="chatListMenuOpen" class="chat-list-menu" role="menu"><button type="button" role="menuitem" @click="chatListMenuOpen = false; openGroupCreate()"><span>新建群聊</span></button><button type="button" role="menuitem" @click="chatListMenuOpen = false; openFriendSearch()"><span>添加好友</span></button></div></div></div>
 
     <main class="chat-content">
       <template v-if="currentTab === '聊天'">
-        <div class="welcome"><button class="chat-list-back-button" type="button" aria-label="返回桌面" @click="emit('close')"><svg viewBox="0 0 24 24"><path d="m15 5-7 7 7 7"/></svg></button><strong>Chat</strong></div>
+        <div class="chat-list-bar">
+          <button type="button" class="chat-list-avatar" aria-label="我的头像" title="我的" @click="currentTab = '我的'"><img v-if="activeUserAvatar" :src="activeUserAvatar" alt="我的头像"/><span v-else>{{ (userProfile.name || '我').slice(0, 1) }}</span></button>
+          <div class="chat-list-bar-actions">
+            <button type="button" class="chat-list-bar-btn chat-list-request-action" :class="{ 'has-pending': pendingFriendRequests().length }" aria-label="好友申请" title="好友申请" @click="friendRequestPanelOpen = true"><Bell :size="18" :stroke-width="1.8" /><b v-if="pendingFriendRequests().length">{{ pendingFriendRequests().length }}</b></button>
+            <button type="button" class="chat-list-bar-btn" aria-label="添加好友" title="添加好友" @click="openFriendSearch"><UserRoundPlus :size="18" :stroke-width="1.8" /></button>
+            <div class="chat-list-add-wrap"><button type="button" class="chat-list-bar-btn chat-list-add-action" aria-label="更多操作" :aria-expanded="chatListMenuOpen" @click="chatListMenuOpen = !chatListMenuOpen"><Plus :size="18" :stroke-width="1.8" /></button><div v-if="chatListMenuOpen" class="chat-list-menu-backdrop" @click="chatListMenuOpen = false" /><div v-if="chatListMenuOpen" class="chat-list-menu" role="menu"><button type="button" role="menuitem" @click="chatListMenuOpen = false; openGroupCreate()"><span>新建群聊</span></button></div></div>
+            <button type="button" class="chat-list-bar-btn" aria-label="返回桌面" title="返回桌面" @click="emit('close')"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 5-7 7 7 7"/></svg></button>
+          </div>
+        </div>
         <label class="chat-list-search"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.8"/><path d="m16 16 4.5 4.5"/></svg><input v-model="query" type="search" placeholder="搜索联系人或聊天" aria-label="搜索联系人或聊天"/><button v-if="query" type="button" aria-label="清空搜索" @click="query = ''">×</button></label>
         <div v-if="friendDeleteConfirmOpen" class="friend-delete-mask" @click.self="friendDeleteConfirmOpen = false">
           <section class="friend-delete-sheet" role="alertdialog" aria-modal="true" aria-labelledby="friend-delete-title">
+            <span class="dialog-glyph dialog-glyph-danger" aria-hidden="true"><PhWarning weight="bold" :size="26" /></span>
             <h2 id="friend-delete-title">删除好友</h2>
             <p>将从聊天列表移除。聊天记录会保留，角色之后仍可重新申请加回。</p>
             <div class="friend-delete-actions">
@@ -3075,8 +3269,8 @@ function dismissFriendRequest(request) {
         <section v-for="section in filteredSections" :key="section.title" class="chat-section">
           <div v-if="sections.find((item) => item.title === section.title).open" class="chat-card">
             <button v-for="chat in section.chats" :key="chat.id" class="conversation" type="button" @click="openChat(chat)">
-              <span class="avatar" :class="{ 'avatar-placeholder': !chat.avatarImage }" :style="{'--avatar-color':chat.color}"><img v-if="chat.avatarImage" :src="chat.avatarImage" :alt="`${chat.name}头像`"/><span v-else></span><i v-if="!chat.group" class="online-dot" aria-label="在线"/><i v-if="chat.group" class="group-mark">群</i></span>
-              <span class="conversation-copy"><span class="conversation-top"><strong>{{ chatDisplayName(chat) }}</strong><time>{{ chat.time || '最近' }}</time></span><span v-if="!chat.group && activityStatusOf(chat.id)" class="conversation-status-pill"><span aria-hidden="true">{{ activityStatusOf(chat.id).emoji }}</span>{{ activityStatusOf(chat.id).text }}</span><span class="conversation-bottom"><span>{{ chatLatestMessage(chat) }}</span><i v-if="chat.unread" class="unread-count">{{ chat.unread > 99 ? '99+' : chat.unread }}</i></span></span>
+              <span class="avatar" :class="{ 'avatar-placeholder': !chat.avatarImage }" :style="{'--avatar-color':chat.color}"><img v-if="chat.avatarImage" :src="chat.avatarImage" :alt="`${chat.name}头像`"/><span v-else></span><i v-if="chat.group" class="group-mark">群</i></span>
+              <span class="conversation-copy"><span class="conversation-top"><strong>{{ chatDisplayName(chat) }}</strong><time>{{ chat.time || '最近' }}</time></span><span v-if="!chat.group && activityStatusOf(chat.id)" class="conversation-status-pill"><span aria-hidden="true">{{ activityStatusOf(chat.id).emoji }}</span>{{ activityStatusOf(chat.id).text }}</span><span class="conversation-bottom"><span>{{ chatLatestMessage(chat) }}</span><i v-if="unreadOf(chat.id)" class="unread-count">{{ unreadOf(chat.id) > 99 ? '99+' : unreadOf(chat.id) }}</i></span></span>
             </button>
           </div>
         </section>
@@ -3089,10 +3283,11 @@ function dismissFriendRequest(request) {
           <div class="moments-profile"><button class="moments-avatar" type="button" aria-label="更换我的头像" @click.stop="avatarDialogOpen = true"><img v-if="activeUserAvatar" :src="activeUserAvatar" alt="我的头像"/><span v-else>{{ (activeUserPersona.name || '我').slice(0,1) }}</span></button><strong>{{ activeUserPersona.name || '我' }}</strong></div>
         </div>
         <div class="moments-feed">
-          <article v-for="post in momentsPosts" :key="post.id" class="moment-post"><div class="moment-avatar"><img v-if="momentAuthorAvatar(post.authorType, post.authorId, post.authorAvatar)" :src="momentAuthorAvatar(post.authorType, post.authorId, post.authorAvatar)" alt=""/><span v-else>{{ (post.authorName || activeUserPersona.name || '我').slice(0,1) }}</span></div><div class="moment-body"><strong>{{ post.authorName || activeUserPersona.name || '我' }}</strong><p v-if="post.text">{{ post.text }}</p><p v-if="post.translationVisible && post.translation" class="moment-translation">{{ post.translation }}</p><button v-if="post.authorType === 'character' && post.text" class="moment-translate-button moment-translate-icon" type="button" :aria-label="post.translationLoading ? '翻译中' : post.translationVisible ? '收起翻译' : '翻译'" :title="post.translationLoading ? '翻译中' : post.translationVisible ? '收起翻译' : '翻译'" :disabled="post.translationLoading" @click="toggleMomentTranslation(post)"><Languages :size="15" :stroke-width="1.8" :class="{ 'icon-spin': post.translationLoading }" /></button><img v-if="post.image" class="moment-image" :src="post.image" alt="动态图片"/><small>{{ post.time }}</small><div v-if="post.authorType === 'user' || post.authorType === 'character'" class="moment-manage"><button v-if="post.authorType === 'user'" type="button" class="moment-edit-button" @click="editMoment(post)">编辑</button><button type="button" class="moment-trash-button" aria-label="删除动态" title="删除动态" @click="deleteMoment(post)"><Trash2 :size="16" :stroke-width="1.8" /></button></div><div class="moment-actions"><span class="moment-like-group"><button class="moment-like-button" type="button" :disabled="!momentsSettings.enabled" aria-label="点赞" @click="toggleMomentLike(post)"><Heart class="moment-heart" :class="{ liked: post.likes?.some((like) => like.id === (chatConfig.profileId || 'user')) }" :size="17" :stroke-width="1.8" :fill="post.likes?.some((like) => like.id === (chatConfig.profileId || 'user')) ? 'currentColor' : 'none'" /></button></span><button class="moment-comment-button" type="button" aria-label="评论" title="评论" @click="momentsReplyTargets[post.id] = ''; momentsCommentDialogPostId = post.id"><MessageCircle :size="17" :stroke-width="1.8" /></button></div><div v-if="post.likes?.length" class="moment-likes-inline"><Heart class="moment-likes-heart" aria-hidden="true" :size="13" :stroke-width="1.8" fill="currentColor" /><span>{{ post.likes.map(likerName).join('，') }}</span></div><div v-if="post.comments?.length" class="moment-comments"><div v-for="comment in post.comments" :key="comment.id" class="moment-comment" :class="{ 'moment-comment-reply': comment.replyTo }" role="button" tabindex="0" :aria-label="`回复${comment.authorName || '访客'}的评论`" @click="momentsReplyTargets[post.id] = comment.id; momentsCommentDialogPostId = post.id" @keydown.enter.prevent="momentsReplyTargets[post.id] = comment.id; momentsCommentDialogPostId = post.id" @keydown.space.prevent="momentsReplyTargets[post.id] = comment.id; momentsCommentDialogPostId = post.id"><span class="moment-comment-avatar"><img v-if="momentAuthorAvatar(comment.authorType, comment.authorId, comment.authorAvatar)" :src="momentAuthorAvatar(comment.authorType, comment.authorId, comment.authorAvatar)" alt=""/><span v-else>{{ (comment.authorName || '友').slice(0,1) }}</span></span><span class="moment-comment-copy"><strong>{{ comment.authorName || '访客' }}</strong><span><template v-if="comment.replyTo">回复 {{ post.comments.find((item) => item.id === comment.replyTo)?.authorName || '评论' }}：</template>{{ comment.text }}</span><span v-if="comment.translationVisible && comment.translation" class="moment-translation">{{ comment.translation }}</span><button v-if="comment.authorType === 'character' && comment.text" class="moment-translate-button moment-translate-icon" type="button" :aria-label="comment.translationLoading ? '翻译中' : comment.translationVisible ? '收起翻译' : '翻译'" :title="comment.translationLoading ? '翻译中' : comment.translationVisible ? '收起翻译' : '翻译'" :disabled="comment.translationLoading" @click.stop="toggleMomentTranslation(comment)"><Languages :size="13" :stroke-width="1.8" :class="{ 'icon-spin': comment.translationLoading }" /></button></span></div></div></div></article>
+          <article v-for="post in momentsPosts" :key="post.id" class="moment-post"><div class="moment-avatar"><img v-if="momentAuthorAvatar(post.authorType, post.authorId, post.authorAvatar)" :src="momentAuthorAvatar(post.authorType, post.authorId, post.authorAvatar)" alt=""/><span v-else>{{ (post.authorName || activeUserPersona.name || '我').slice(0,1) }}</span></div><div class="moment-body"><strong>{{ post.authorName || activeUserPersona.name || '我' }}</strong><p v-if="post.text">{{ post.text }}</p><p v-if="post.translationVisible && post.translation" class="moment-translation">{{ post.translation }}</p><button v-if="post.authorType === 'character' && post.text" class="moment-translate-button moment-translate-icon" type="button" :aria-label="post.translationLoading ? '翻译中' : post.translationVisible ? '收起翻译' : '翻译'" :title="post.translationLoading ? '翻译中' : post.translationVisible ? '收起翻译' : '翻译'" :disabled="post.translationLoading" @click="toggleMomentTranslation(post)"><Languages :size="15" :stroke-width="1.8" :class="{ 'icon-spin': post.translationLoading }" /></button><img v-if="post.image" class="moment-image" :src="post.image" alt="动态图片"/><small>{{ post.time }}</small><div v-if="post.authorType === 'user' || post.authorType === 'character'" class="moment-manage"><button v-if="post.authorType === 'user'" type="button" class="moment-edit-button" aria-label="编辑动态" title="编辑动态" @click="editMoment(post)"><Pencil :size="16" :stroke-width="1.8" /></button><button type="button" class="moment-trash-button" aria-label="删除动态" title="删除动态" @click="deleteMoment(post)"><Trash2 :size="16" :stroke-width="1.8" /></button></div><div class="moment-actions"><span class="moment-like-group"><button class="moment-like-button" type="button" :disabled="!momentsSettings.enabled" aria-label="点赞" @click="toggleMomentLike(post)"><Heart class="moment-heart" :class="{ liked: post.likes?.some((like) => like.id === (chatConfig.profileId || 'user')) }" :size="17" :stroke-width="1.8" :fill="post.likes?.some((like) => like.id === (chatConfig.profileId || 'user')) ? 'currentColor' : 'none'" /></button></span><button class="moment-comment-button" type="button" aria-label="评论" title="评论" @click="momentsReplyTargets[post.id] = ''; momentsCommentDialogPostId = post.id"><MessageCircle :size="17" :stroke-width="1.8" /></button></div><div v-if="post.likes?.length" class="moment-likes-inline"><Heart class="moment-likes-heart" aria-hidden="true" :size="13" :stroke-width="1.8" fill="currentColor" /><span>{{ post.likes.map(likerName).join('，') }}</span></div><div v-if="post.comments?.length" class="moment-comments"><div v-for="comment in post.comments" :key="comment.id" class="moment-comment" :class="{ 'moment-comment-reply': comment.replyTo }" role="button" tabindex="0" :aria-label="`回复${comment.authorName || '访客'}的评论`" @click="momentsReplyTargets[post.id] = comment.id; momentsCommentDialogPostId = post.id" @keydown.enter.prevent="momentsReplyTargets[post.id] = comment.id; momentsCommentDialogPostId = post.id" @keydown.space.prevent="momentsReplyTargets[post.id] = comment.id; momentsCommentDialogPostId = post.id"><span class="moment-comment-avatar"><img v-if="momentAuthorAvatar(comment.authorType, comment.authorId, comment.authorAvatar)" :src="momentAuthorAvatar(comment.authorType, comment.authorId, comment.authorAvatar)" alt=""/><span v-else>{{ (comment.authorName || '友').slice(0,1) }}</span></span><span class="moment-comment-copy"><strong>{{ comment.authorName || '访客' }}</strong><span><template v-if="comment.replyTo">回复 {{ post.comments.find((item) => item.id === comment.replyTo)?.authorName || '评论' }}：</template>{{ comment.text }}</span><span v-if="comment.translationVisible && comment.translation" class="moment-translation">{{ comment.translation }}</span><button v-if="comment.authorType === 'character' && comment.text" class="moment-translate-button moment-translate-icon" type="button" :aria-label="comment.translationLoading ? '翻译中' : comment.translationVisible ? '收起翻译' : '翻译'" :title="comment.translationLoading ? '翻译中' : comment.translationVisible ? '收起翻译' : '翻译'" :disabled="comment.translationLoading" @click.stop="toggleMomentTranslation(comment)"><Languages :size="13" :stroke-width="1.8" :class="{ 'icon-spin': comment.translationLoading }" /></button></span><button type="button" class="moment-comment-delete" aria-label="删除评论" title="删除评论" @click.stop="askDeleteComment(post, comment)" @keydown.enter.stop @keydown.space.stop><Trash2 :size="14" :stroke-width="1.8" /></button></div></div></div></article>
           <p v-if="!momentsPosts.length" class="moments-empty">记录生活里的小事，让此刻留有回响。</p>
         </div>
         <div v-if="momentsCommentDialogPostId && momentsSettings.enabled" class="moment-comment-dialog-backdrop" @click.self="momentsCommentDialogPostId = ''"><section class="moment-comment-dialog" role="dialog" aria-modal="true" aria-label="写评论"><header><strong>{{ momentsReplyTargets[momentsCommentDialogPostId] ? '回复评论' : '写评论' }}</strong><button type="button" aria-label="关闭" @click="momentsCommentDialogPostId = ''">×</button></header><form class="moment-comment-dialog-form" @submit.prevent="addMomentComment(momentsPosts.find((post) => post.id === momentsCommentDialogPostId), momentsReplyTargets[momentsCommentDialogPostId] || null)"><textarea v-model="momentsCommentDrafts[`${momentsCommentDialogPostId}:${momentsReplyTargets[momentsCommentDialogPostId] || ''}`]" maxlength="1000" autofocus :placeholder="momentsReplyTargets[momentsCommentDialogPostId] ? '回复这条评论…' : '写下你的评论…'"></textarea><button type="submit" :disabled="!momentsCommentDrafts[`${momentsCommentDialogPostId}:${momentsReplyTargets[momentsCommentDialogPostId] || ''}`]?.trim()">发送</button></form></section></div>
+        <div v-if="momentCommentDeleteTarget" class="comment-delete-backdrop" @click.self="momentCommentDeleteTarget = null"><section class="comment-delete-dialog" role="alertdialog" aria-modal="true" aria-label="删除评论"><span class="comment-delete-icon" aria-hidden="true">!</span><h2>删除这条评论？</h2><p>{{ momentCommentDeleteTarget.authorName }} 的评论删除后无法恢复。</p><footer><button type="button" class="comment-delete-cancel" @click="momentCommentDeleteTarget = null">取消</button><button type="button" class="comment-delete-confirm" @click="confirmDeleteComment">删除</button></footer></section></div>
         <div v-if="momentDeleteConfirmPost" class="moment-delete-backdrop" @click.self="momentDeleteConfirmPost = null"><section class="moment-delete-dialog" role="alertdialog" aria-modal="true" aria-labelledby="moment-delete-title" aria-describedby="moment-delete-description"><span class="moment-delete-icon" aria-hidden="true">⌫</span><h2 id="moment-delete-title">删除这条动态？</h2><p id="moment-delete-description">{{ momentDeleteConfirmPost.authorType === 'user' ? '删除后，这条动态和它的评论将一并移除，无法恢复。' : `确定删除「${momentDeleteConfirmPost.authorName || '角色'}」发布的这条动态吗？此操作无法撤销。` }}</p><footer><button type="button" class="moment-delete-cancel" @click="momentDeleteConfirmPost = null">再想想</button><button type="button" class="moment-delete-confirm" @click="confirmDeleteMoment">确认删除</button></footer></section></div>
         <div v-if="momentsComposerOpen" class="moment-composer-backdrop" @click.self="closeMomentComposer"><section class="moment-composer"><header><button type="button" @click.stop.prevent="saveMomentDraft">存草稿</button><strong>{{ momentsEditingPostId ? '编辑动态' : '发表动态' }}</strong><button type="button" class="moment-publish" :disabled="!momentsDraft.trim() && !momentsImageDraft" @click="publishMoment">{{ momentsEditingPostId ? '保存' : '发表' }}</button></header><textarea v-model="momentsDraft" autofocus placeholder="这一刻的想法…"/><div class="moment-composer-tools"><button v-if="!momentsImageDraft" type="button" class="moment-add-image" aria-label="添加图片" @click="momentsImageInput?.click()"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="8.5" cy="9" r="1.5"/><path d="m4 17 5-5 3 3 3-4 5 6"/></svg></button><div v-else class="moment-image-preview"><img :src="momentsImageDraft" alt="待发布图片"/><button type="button" aria-label="移除图片" @click="momentsImageDraft = ''">×</button></div><span class="moment-tool-hint">添加图片</span></div><input ref="momentsImageInput" class="visually-hidden-input" type="file" accept="image/*" @change="readMomentsImage($event, 'post')"/><div class="moment-options"><button class="moment-option" type="button" @click="momentsVisibilitySheet = true"><span class="moment-option-icon">◉</span><span>谁可以看</span><small>{{ momentsVisibility.startsWith('部分好友') ? momentsVisibility : momentsVisibility }}</small><b>›</b></button><button class="moment-option" type="button" @click="openMomentFriendPicker('mention')"><span class="moment-option-icon">@</span><span>提醒谁看</span><small>{{ momentsMention || '选择联系人' }}</small><b>›</b></button><button class="moment-option" type="button" @click="openMomentLocation"><span class="moment-option-icon">⌖</span><span>所在位置</span><small>{{ momentsLocation || '添加位置' }}</small><b>›</b></button><button class="moment-option" type="button" @click="openMomentFriendPicker('excluded')"><span class="moment-option-icon">⊘</span><span>不给谁看</span><small>{{ momentsExcluded || '选择联系人' }}</small><b>›</b></button></div></section></div>
         <div v-if="false && fictionalVisitorsConfirmOpen" class="moment-subdialog-backdrop" @click.self="cancelFictionalVisitors"><section class="moment-subdialog visitor-warning-dialog" role="alertdialog" aria-modal="true" aria-labelledby="visitor-warning-title"><header><button type="button" @click="cancelFictionalVisitors">暂不开启</button><strong id="visitor-warning-title">开启虚构访客？</strong><button type="button" @click="confirmFictionalVisitors">确认开启</button></header><p>开启后，系统会使用当前 AI API 预设生成虚构访客及其评论、回复，可能产生 API 费用。访客会看到并互动公开动态，互动内容会保存在本机朋友圈中。</p><p><strong>如果你希望朋友圈只用于自己与恋人的私密互动，建议不要开启。</strong>私密和部分好友可见的动态不会提供给访客，但请勿在公开动态中分享不希望被模拟陌生访客看到的内容。</p></section></div>
@@ -3109,25 +3304,31 @@ function dismissFriendRequest(request) {
         <div class="my-list">
           <button type="button" class="my-row" role="switch" :aria-checked="enterToSend" @click="enterToSend = !enterToSend"><span class="my-row-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="6" width="18" height="12" rx="2.5" /><path d="M7 10h.01M11 10h.01M15 10h.01M7 14h10" /></svg></span><span class="my-row-copy"><strong>回车键发送</strong><small>关闭时，回车用于换行</small></span><span class="my-switch" :class="{ on: enterToSend }"><i /></span></button>
           <button type="button" class="my-row" role="switch" :aria-checked="replyImmediately" @click="replyImmediately = !replyImmediately"><span class="my-row-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12a8 8 0 1 0 2.4-5.7" /><path d="M4 4v4h4" /></svg></span><span class="my-row-copy"><strong>发送后联系人立刻回复</strong><small>关闭时，发送多条后可手动接收回复</small></span><span class="my-switch" :class="{ on: replyImmediately }"><i /></span></button>
-          <div class="my-row sound-setting-row" role="button" tabindex="0" @click="sendSoundInput?.click()"><span class="my-row-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m22 2-11 11M22 2l-7 20-4-9-9-4 20-7Z" /></svg></span><span class="my-row-copy"><strong>发送音效</strong><small>{{ sendSoundFile || '默认：可爱短提示音 · 点击自定义' }}</small></span><span class="sound-action" @click.stop="resetSound('send')">恢复默认</span><span class="my-switch" :class="{ on: sendSoundEnabled }" role="switch" :aria-checked="sendSoundEnabled" aria-label="启用发送音效" @click.stop="sendSoundEnabled = !sendSoundEnabled"><i /></span><input ref="sendSoundInput" class="sound-file-input" type="file" accept="audio/*,video/mp4,video/webm" @click.stop @change="setSoundFile('send', $event.target.files?.[0]); $event.target.value = ''" /></div>
-          <div class="my-row sound-setting-row" role="button" tabindex="0" @click="receiveSoundInput?.click()"><span class="my-row-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 8a6 6 0 0 0-12 0c0 7-2 9-2 9h16s-2-2-2-9M10 21h4" /></svg></span><span class="my-row-copy"><strong>通知音效</strong><small>{{ receiveSoundFile || '默认：消息提示音 · 点击自定义' }}</small></span><span class="sound-action" @click.stop="resetSound('receive')">恢复默认</span><span class="my-switch" :class="{ on: receiveSoundEnabled }" role="switch" :aria-checked="receiveSoundEnabled" aria-label="启用通知音效" @click.stop="receiveSoundEnabled = !receiveSoundEnabled"><i /></span><input ref="receiveSoundInput" class="sound-file-input" type="file" accept="audio/*,video/mp4,video/webm" @click.stop @change="setSoundFile('receive', $event.target.files?.[0]); $event.target.value = ''" /></div>
+          <div class="my-row sound-setting-row" role="button" tabindex="0" @click="openSoundDialog('send')"><span class="my-row-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m22 2-11 11M22 2l-7 20-4-9-9-4 20-7Z" /></svg></span><span class="my-row-copy"><strong>发送音效</strong><small>{{ sendSoundFile || '默认：可爱短提示音 · 点击自定义' }}</small></span><span class="my-switch" :class="{ on: sendSoundEnabled }" role="switch" :aria-checked="sendSoundEnabled" aria-label="启用发送音效" @click.stop="sendSoundEnabled = !sendSoundEnabled"><i /></span><input ref="sendSoundInput" class="sound-file-input" type="file" accept="audio/*,video/mp4,video/webm" @click.stop @change="setSoundFile('send', $event.target.files?.[0]); $event.target.value = ''" /></div>
+          <div class="my-row sound-setting-row" role="button" tabindex="0" @click="openSoundDialog('receive')"><span class="my-row-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 8a6 6 0 0 0-12 0c0 7-2 9-2 9h16s-2-2-2-9M10 21h4" /></svg></span><span class="my-row-copy"><strong>通知音效</strong><small>{{ receiveSoundFile || '默认：消息提示音 · 点击自定义' }}</small></span><span class="my-switch" :class="{ on: receiveSoundEnabled }" role="switch" :aria-checked="receiveSoundEnabled" aria-label="启用通知音效" @click.stop="receiveSoundEnabled = !receiveSoundEnabled"><i /></span><input ref="receiveSoundInput" class="sound-file-input" type="file" accept="audio/*,video/mp4,video/webm" @click.stop @change="setSoundFile('receive', $event.target.files?.[0]); $event.target.value = ''" /></div>
         </div>
         <div class="my-list">
           <button type="button" class="my-row" @click="momentsSettingsOpen = true"><span class="my-row-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="6" width="18" height="14" rx="3" /><circle cx="12" cy="13" r="3.5" /><path d="M8.5 6 10 4h4l1.5 2" /></svg></span><span class="my-row-copy"><strong>朋友圈设置</strong><small>自动生成、评论间隔、虚构访客</small></span><span class="my-chevron" aria-hidden="true">›</span></button>
-          <button type="button" class="my-row" @click="openPersonaBinding"><span class="my-row-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4" /><path d="M4 21c0-4 3.6-6 8-6s8 2 8 6" /></svg></span><span class="my-row-copy"><strong>人设配置</strong><small>绑定你的用户人设</small></span><span class="my-chevron" aria-hidden="true">›</span></button>
+          <button type="button" class="my-row" @click="openPersonaBinding"><span class="my-row-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4" /><path d="M4 21c0-4 3.6-6 8-6s8 2 8 6" /></svg></span><span class="my-row-copy"><strong>人设配置</strong><small>默认人设，角色可在聊天设置中单独绑定</small></span><span class="my-chevron" aria-hidden="true">›</span></button>
           <button type="button" class="my-row" @click="openMemoryConfig"><span class="my-row-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5a2 2 0 0 1 2-2h13v16H6a2 2 0 0 0-2 2V5Z" /><path d="M4 19a2 2 0 0 1 2-2h13" /></svg></span><span class="my-row-copy"><strong>长期记忆</strong><small>查看与编辑记忆内容</small></span><span class="my-chevron" aria-hidden="true">›</span></button>
         </div>
       </section>
     </main>
+    <div v-if="soundDialogKind" class="sound-mask" @click.self="soundDialogKind = ''">
+      <section class="sound-card" role="dialog" aria-modal="true" :aria-label="soundDialogKind === 'send' ? '发送音效' : '通知音效'">
+        <button type="button" class="sound-pill" @click="chooseSoundFromDialog">选择音频</button>
+        <button type="button" class="sound-pill" @click="resetSoundFromDialog">恢复默认</button>
+        <button type="button" class="sound-pill" @click="soundDialogKind = ''">取消</button>
+      </section>
+    </div>
 
     <transition name="conversation-fade">
-      <div v-if="activeChat" class="conversation-overlay" :class="{ 'has-chat-background': !!chatBackground() }" :data-conversation-theme="conversationTheme">
+      <div v-if="activeChat" class="conversation-overlay" :class="{ 'has-chat-background': !!chatBackground(), 'avatar-rounded': chatAppearance('avatarShape') === 'rounded', 'bubble-rounded': chatAppearance('bubbleStyle') === 'rounded' }" :style="myBubbleVars()">
         <div v-if="chatBackground()" class="conversation-bg-layer" :style="{ '--chat-bg': chatBackgroundUrl() }" aria-hidden="true" />
         <section class="conversation-page">
           <header class="conversation-header">
             <button class="conversation-back" aria-label="返回聊天列表" @click="leaveConversation"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 4-8 8 8 8"/></svg></button>
             <div class="conversation-identity-copy"><h1 class="conversation-title">{{ chatDisplayName(activeChat) }}</h1><span class="conversation-subtitle"><i v-if="!characterTyping" class="conversation-online-dot" aria-hidden="true"></i><template v-if="characterTyping">对方正在输入中</template><template v-else-if="isGroupId(activeChat.id)">{{ groupSubtitle() }}</template><template v-else>在线<template v-if="activityStatusOf()"> <span class="conversation-subtitle-separator">·</span> <span class="conversation-subtitle-emoji" aria-hidden="true">{{ activityStatusOf().emoji }}</span>{{ activityStatusOf().text }}</template> <span class="conversation-chevron" aria-hidden="true">›</span></template></span></div>
-            <button type="button" class="conversation-theme-toggle" :aria-label="conversationTheme === 'night' ? '切换到日间模式' : '切换到夜间模式'" :title="conversationTheme === 'night' ? '日间模式' : '夜间模式'" @click="conversationTheme = conversationTheme === 'night' ? 'day' : 'night'"><svg v-if="conversationTheme === 'night'" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M4.93 4.93l1.42 1.42m11.3 11.3 1.42 1.42M2 12h2m16 0h2M4.93 19.07l1.42-1.42m11.3-11.3 1.42-1.42"/></svg><svg v-else viewBox="0 0 24 24" aria-hidden="true"><path d="M20.5 15.3A8.5 8.5 0 0 1 8.7 3.5 8.5 8.5 0 1 0 20.5 15.3Z"/></svg></button>
             <button v-if="statusBarEnabled()" type="button" class="conversation-status-button" aria-label="查看角色状态" :disabled="!latestCharacterStatus" @click="openCharacterStatus"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 18.5 3 21v-5.2A8.5 8.5 0 1 1 7 18.5Z"/><circle cx="9" cy="11" r=".7"/><circle cx="12" cy="11" r=".7"/><circle cx="15" cy="11" r=".7"/></svg></button>
             <div class="conversation-actions"><button class="conversation-settings" aria-label="更多聊天选项" @click="openChatSettings"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18M3 12h18M3 18h18"/></svg></button></div>
           </header>
@@ -3136,8 +3337,8 @@ function dismissFriendRequest(request) {
             <template v-for="(message, index) in visibleMessages" :key="visibleMessageOffset + index">
             <div v-if="shouldShowTimestamp(index)" class="chat-time-divider">{{ messageTime(message) }}</div>
             <div class="message-row" :class="[message.from, { 'has-tail': isLastInRun(visibleMessageOffset + index), 'message-selected': selectedMessages.includes(visibleMessageOffset + index) }]" @pointerdown="!multiDeleteMode && startMessagePress(visibleMessageOffset + index, $event)" @pointerup="cancelMessagePress" @pointerleave="cancelMessagePress" @pointercancel="cancelMessagePress" @contextmenu.prevent="openMessageMenu(visibleMessageOffset + index, $event)" @click.capture="handleMessageSelectionClick(visibleMessageOffset + index, $event)" @click="suppressMessageClick($event)">
-              <span v-if="message.from === 'them'" class="tiny-avatar" :class="{ 'avatar-placeholder': !speakerOf(message).avatarImage }" :style="{'--avatar-color': speakerOf(message).color}"><img v-if="speakerOf(message).avatarImage" :src="speakerOf(message).avatarImage" alt=""/><span v-else></span></span>
-              <span v-else class="tiny-avatar user-tiny-avatar"><img v-if="activeUserAvatar" :src="activeUserAvatar" alt="我的头像"/><span v-else></span></span>
+              <span v-if="message.from === 'them'" class="tiny-avatar" :class="{ 'avatar-placeholder': !theirAvatarOf(message) }" :style="{'--avatar-color': speakerOf(message).color}"><img v-if="theirAvatarOf(message)" :src="theirAvatarOf(message)" alt=""/><span v-else></span></span>
+              <span v-else class="tiny-avatar user-tiny-avatar"><img v-if="myAvatarSrc" :src="myAvatarSrc" alt="我的头像"/><span v-else></span></span>
               <div class="message-content-stack"><span v-if="isGroupId(activeChat.id) && message.from === 'them' && message.speaker" class="group-speaker-name">{{ message.speaker }}</span><div class="message-bubble-wrap"><template v-if="message.type === 'forward'"><div class="forward-card" :aria-label="`转发的聊天记录，来自${message.fromName}`"><span class="forward-card-head"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 5l6 6-6 6"/><path d="M4 11h11a5 5 0 0 1 5 5v3"/></svg>聊天记录</span><strong>来自 {{ message.fromName }}</strong><small>{{ (message.transcript || '').split('\n').length }} 条消息</small></div></template><template v-else-if="message.type === 'text-image'"><button type="button" class="text-image-card" :aria-label="`打开来自${message.from === 'me' ? '我' : speakerOf(message).name}的文字图`" @click.stop="polaroidPreview = { content: message.content, from: message.from }"><span class="text-image-body">{{ message.content }}</span></button></template>            <template v-else-if="message.type === 'system-instruction'"><div class="system-instruction-note"><span>系统指令</span>{{ message.content }}</div></template><template v-else-if="message.type === 'file'"><button type="button" class="document-file-card" @click.stop="documentPreview = message"><span class="document-file-icon">W</span><span class="document-file-copy"><strong>{{ message.fileName || '角色文档.txt' }}</strong><small>{{ message.content?.length || 0 }} 字符 · 点击查看</small></span><span class="document-file-arrow">›</span></button></template><template v-else-if="message.type === 'transfer'"><button type="button" class="transfer-card" :disabled="message.from === 'me'" @click.stop="message.from === 'them' && (transferActionDialog = visibleMessageOffset + index)"><span class="transfer-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M14.5 9.2c-.3-.9-1.2-1.5-2.5-1.5-1.5 0-2.6.8-2.6 1.9 0 2.6 5.2 1.3 5.2 3.9 0 1.1-1.1 1.9-2.6 1.9-1.3 0-2.3-.6-2.6-1.6M12 6.5v1.3M12 16.2v1.3"/></svg></span><span class="transfer-copy"><strong>{{ message.from === 'me' ? '我的转账' : '转账' }}</strong><b>¥{{ Number(message.amount).toFixed(2) }}</b><small>{{ message.transferStatus || (message.from === 'me' ? '等待对方收款' : '待处理') }}</small></span></button></template><template v-else-if="message.type === 'voice'"><div class="voice-bubble" :class="{ 'voice-bubble-outgoing': message.from === 'me', 'voice-bubble-playable': message.from === 'me' && (message.audioData || message.audioUrl) }" @click.stop="message.from === 'me' && playVoiceMessage(message, visibleMessageOffset + index)"><div class="voice-message-card"><button type="button" class="voice-play-button" :aria-label="message.from === 'me' ? '播放我的语音' : '语音条'" :disabled="message.from === 'me' && !message.audioData && !message.audioUrl" @click.stop="playVoiceMessage(message, visibleMessageOffset + index)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg></button><span class="voice-wave" :class="{ playing: playingVoiceIndex === visibleMessageOffset + index }" :style="{ '--voice-progress': `${playingVoiceIndex === visibleMessageOffset + index ? voiceProgress * 100 : 0}%` }" aria-hidden="true"><i v-for="bar in 18" :key="bar" :style="{ '--bar-height': `${8 + ((bar * 13) % 17)}px` }" /></span></div><Transition name="voice-transcript-expand"><p v-if="(message.from === 'me' && message.transcript) || (message.from === 'them' && expandedVoiceTranscript === visibleMessageOffset + index && message.transcript)" class="voice-transcript">{{ message.transcript }}<span v-if="message.from === 'them' && message.voiceDescription" class="voice-description">{{ message.voiceDescription.startsWith('（') ? message.voiceDescription : `（${message.voiceDescription}）` }}</span></p></Transition></div><p v-if="message.from === 'me' && message.voiceImpression" class="voice-impression">声音印象：{{ message.voiceImpression }}</p></template><template v-else-if="message.type === 'image'"><button type="button" class="image-message-card" @click.stop="imagePreview = message.imageData"><img :src="message.imageData" alt="用户发送的图片" /></button></template><template v-else><div class="message-bubble"><div v-if="message.replyTo" class="quoted-message"><strong>{{ message.replyTo.from === 'me' ? '我' : activeChat.name }}</strong><span>{{ message.replyTo.text }}</span></div><span class="message-text">{{ message.text }}</span><span v-if="message.translation" class="message-translation-inside" @click.stop="toggleMessageTranslation(message)">{{ message.translationVisible ? message.translation : '查看译文' }}</span><span v-if="normalizeReaction(message.reaction)" class="message-reaction" :class="{ 'character-reaction': message.from === 'them' }" :aria-label="`反应：${normalizeReaction(message.reaction)}`">{{ normalizeReaction(message.reaction) }}</span></div></template></div>
                 <time v-if="isLastInRun(index)" class="message-timestamp" :class="message.from">{{ messageTime(message) }}</time>
 
@@ -3153,18 +3354,18 @@ function dismissFriendRequest(request) {
                   <textarea v-model="draft" aria-label="输入消息" placeholder=" " autocomplete="off" rows="1" @keydown.enter="onComposerEnter" />
                 </div>
                 <div class="composer-toolbar">
-                  <button type="button" class="composer-tool composer-mic" :class="{ recording: isRecording }" :aria-label="isRecording ? '结束录音' : '录制语音消息'" :title="isRecording ? '点击结束录音' : '点击录制语音'" @click="startVoiceRecording"><svg v-if="!isRecording" viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="2.5" width="6" height="12.5" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v4m-4 0h8"/></svg><span v-else class="recording-indicator" aria-hidden="true"></span></button>
-                  <button type="button" class="composer-tool composer-image" aria-label="发送文字图" title="从相册发送图片" @click="imageInput?.click()"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3.5" width="18" height="17" rx="2.5"/><circle cx="8.3" cy="9" r="1.6"/><path d="m4 18 5.5-5.5 3.4 3.4 2.1-2.1 5 5"/></svg></button>
-                  <button type="button" class="composer-tool composer-camera" aria-label="拍照发送" title="拍照发送" @click="cameraInput?.click()"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7.5h4l1.6-2h6.8l1.6 2h4v12H3z"/><circle cx="12" cy="13.5" r="3.5"/></svg></button><input ref="cameraInput" class="hidden-image-input" type="file" accept="image/*" capture="environment" aria-label="拍照" @change="handleImageSelected" />
-                  <button type="button" class="composer-tool composer-extra" aria-label="更多功能" title="更多功能" @click="toggleAttachments"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v10M7 12h10"/></svg></button>
-                  <button type="button" class="composer-tool composer-send" aria-label="发送消息" :disabled="!draft.trim() || replyLoading" @click="sendMessage"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11.5 21 3l-7 18-3.4-7.1L3 11.5Z"/><path d="M10.6 13.9 21 3"/></svg></button>
-                  <button v-if="!replyLoading" type="button" class="composer-tool composer-receive" aria-label="接收联系人回复" title="接收回复" :disabled="!messages.some((message) => message.from === 'me')" @click="requestReply()"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m0 0 5-5m-5 5-5-5M5 20h14"/></svg></button>
+                  <button type="button" class="composer-tool composer-mic" :class="{ recording: isRecording }" :aria-label="isRecording ? '结束录音' : '录制语音消息'" :title="isRecording ? '点击结束录音' : '点击录制语音'" @click="startVoiceRecording"><PhMicrophone v-if="!isRecording" class="ph-icon" weight="regular" :size="22" aria-hidden="true" /><span v-else class="recording-indicator" aria-hidden="true"></span></button>
+                  <button type="button" class="composer-tool composer-image" aria-label="发送文字图" title="从相册发送图片" @click="imageInput?.click()"><PhImage class="ph-icon" weight="regular" :size="22" aria-hidden="true" /></button>
+                  <button type="button" class="composer-tool composer-camera" aria-label="拍照发送" title="拍照发送" @click="cameraInput?.click()"><PhCamera class="ph-icon" weight="regular" :size="22" aria-hidden="true" /></button><input ref="cameraInput" class="hidden-image-input" type="file" accept="image/*" capture="environment" aria-label="拍照" @change="handleImageSelected" />
+                  <button type="button" class="composer-tool composer-extra" aria-label="更多功能" title="更多功能" @click="toggleAttachments"><PhPlusCircle class="ph-icon" weight="regular" :size="22" aria-hidden="true" /></button>
+                  <button type="button" class="composer-tool composer-send" aria-label="发送消息" :disabled="!draft.trim() || replyLoading" @click="sendMessage"><PhPaperPlaneTilt class="ph-icon" weight="regular" :size="22" aria-hidden="true" /></button>
+                  <button v-if="!replyLoading" type="button" class="composer-tool composer-receive" aria-label="接收联系人回复" title="接收回复" :disabled="!messages.some((message) => message.from === 'me')" @click="requestReply()"><PhDownloadSimple class="ph-icon" weight="regular" :size="22" aria-hidden="true" /></button>
                   <span v-else class="composer-tool composer-loading" aria-hidden="true"><i></i><i></i><i></i></span>
                 </div>
                 <input ref="imageInput" class="hidden-image-input" type="file" accept="image/*" aria-label="选择图片" @change="handleImageSelected" />
               </form>
             </div>
-              <div v-if="attachmentOpen" class="attachment-inline"><section class="attachment-panel attachment-inline-panel" role="dialog" aria-modal="true" aria-label="更多功能" @click.stop><div class="attachment-handle" aria-hidden="true"></div><h2>更多功能</h2><div v-if="emojiPanelOpen" class="emoji-picker" role="listbox" aria-label="表情"><div class="emoji-picker-head"><span>表情</span><button type="button" class="emoji-back" aria-label="返回更多功能" @click="emojiPanelOpen = false">返回</button></div><div class="emoji-grid"><button v-for="emoji in emojiChoices" :key="emoji" type="button" class="emoji-choice" :aria-label="`插入表情 ${emoji}`" @click="insertEmoji(emoji)">{{ emoji }}</button></div></div><div v-if="!emojiPanelOpen" class="attachment-actions"><button type="button" @click="emojiPanelOpen = true; attachmentOpen = true"><span class="attachment-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M8.5 14.5c.9 1.2 2.1 1.8 3.5 1.8s2.6-.6 3.5-1.8M9 9.5h.01M15 9.5h.01"/></svg></span><span>表情</span></button><button type="button" @click="openComposerDialog('text-image')"><span class="attachment-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="8" cy="8" r="1.5"/><path d="m4 18 5-5 3 3 3-4 5 6"/></svg></span><span>文字图</span></button><button type="button" @click="openComposerDialog('transfer')"><span class="attachment-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="m8.5 7.5 3.5 4 3.5-4M12 11.5v5M9 12h6M9 15h6"/></svg></span><span>转账</span></button><button type="button" @click="openForwardDialog"><span class="attachment-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 5l6 6-6 6"/><path d="M4 11h11a5 5 0 0 1 5 5v3"/></svg></span><span>转发聊天</span></button>
+              <div v-if="attachmentOpen" class="attachment-inline"><section class="attachment-panel attachment-inline-panel" role="dialog" aria-modal="true" aria-label="更多功能" @click.stop><div class="attachment-handle" aria-hidden="true"></div><h2>更多功能</h2><div v-if="emojiPanelOpen" class="emoji-picker" role="listbox" aria-label="表情"><div class="emoji-picker-head"><button type="button" class="emoji-back" aria-label="返回更多功能" @click="emojiPanelOpen = false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button></div><div class="emoji-grid"><button v-for="emoji in emojiChoices" :key="emoji" type="button" class="emoji-choice" :aria-label="`插入表情 ${emoji}`" @click="insertEmoji(emoji)">{{ emoji }}</button></div></div><div v-if="!emojiPanelOpen" class="attachment-actions"><button type="button" @click="emojiPanelOpen = true; attachmentOpen = true"><span class="attachment-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M8.5 14.5c.9 1.2 2.1 1.8 3.5 1.8s2.6-.6 3.5-1.8M9 9.5h.01M15 9.5h.01"/></svg></span><span>表情</span></button><button type="button" @click="openComposerDialog('text-image')"><span class="attachment-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="8" cy="8" r="1.5"/><path d="m4 18 5-5 3 3 3-4 5 6"/></svg></span><span>文字图</span></button><button type="button" @click="openComposerDialog('transfer')"><span class="attachment-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="m8.5 7.5 3.5 4 3.5-4M12 11.5v5M9 12h6M9 15h6"/></svg></span><span>转账</span></button><button type="button" @click="openForwardDialog"><span class="attachment-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 5l6 6-6 6"/><path d="M4 11h11a5 5 0 0 1 5 5v3"/></svg></span><span>转发聊天</span></button>
 <button type="button" @click="openSystemInstructionDialog"><span class="attachment-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h14v16H5zM8 8h8M8 12h8M8 16h5"/></svg></span><span>系统指令</span></button><button type="button" class="regen-action" aria-label="重回本轮回复，长按查看对照" title="重回；长按查看对照" @pointerdown="startRegenPress" @pointerup="endRegenPress" @pointerleave="endRegenPress" @pointercancel="endRegenPress" @contextmenu.prevent @click="onRegenClick"><span class="attachment-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 0 1 15.5-6.2L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-15.5 6.2L3 16"/><path d="M3 21v-5h5"/></svg></span><span>重回</span></button></div></section></div>
         </section>
       </div>
@@ -3227,6 +3428,10 @@ function dismissFriendRequest(request) {
         <div class="chat-settings-scroll">
           <div class="chat-settings-intro"><div class="chat-settings-person"><img v-if="activeChat.avatarImage" :src="activeChat.avatarImage" alt=""/><span v-else>{{ (activeChat.name || '？').slice(0, 1) }}</span></div><div><h3>{{ chatDisplayName(activeChat) }}</h3></div></div>
           <div class="chat-settings-group">
+          <section class="chat-setting-card persona-setting-card" role="button" tabindex="0" @click="openChatPersonaBinding" @keydown.enter="openChatPersonaBinding" @keydown.space.prevent="openChatPersonaBinding">
+            <span class="chat-setting-icon persona-setting-icon"><User :size="18" :stroke-width="1.8" /></span>
+            <div class="chat-setting-copy"><strong>用户人设</strong><small>{{ chatPersonaLabel() }}</small></div>
+          </section>
           <section class="chat-setting-card background-setting-card" role="button" tabindex="0" @click="chatBackgroundDialogOpen = true" @keydown.enter="chatBackgroundDialogOpen = true" @keydown.space.prevent="chatBackgroundDialogOpen = true">
             <span class="chat-setting-icon background-icon"><ImageUp :size="18" :stroke-width="1.8" /></span>
             <div class="chat-setting-copy"><strong>聊天背景</strong><small>{{ chatBackground() ? '已设置，点击更换' : '未设置，可从相册或链接选择' }}</small></div>
@@ -3251,6 +3456,40 @@ function dismissFriendRequest(request) {
           <section class="chat-setting-card lorebook-setting-card" role="button" tabindex="0" @click="lorebookPickerOpen = true" @keydown.enter="lorebookPickerOpen = true" @keydown.space.prevent="lorebookPickerOpen = true">
             <span class="chat-setting-icon lorebook-icon"><BookOpen :size="18" :stroke-width="1.8" /></span>
             <div class="chat-setting-copy"><strong>世界书</strong><small>{{ lorebookSummary() }}</small></div>
+          </section>
+          </div>
+          <div class="chat-settings-group chat-appearance-group">
+          <section class="chat-setting-card" role="button" tabindex="0" @click="openChatAvatarPicker('me')" @keydown.enter="openChatAvatarPicker('me')" @keydown.space.prevent="openChatAvatarPicker('me')">
+            <span class="chat-setting-icon"><UserRound :size="18" :stroke-width="1.8" /></span>
+            <div class="chat-setting-copy"><strong>我的头像</strong><small>{{ chatAppearance('myAvatar') ? '已设置，点击更换' : '未设置，跟随人设头像' }}</small></div>
+          </section>
+          <section v-if="!isGroupId(activeChat.id)" class="chat-setting-card" role="button" tabindex="0" @click="openChatAvatarPicker('them')" @keydown.enter="openChatAvatarPicker('them')" @keydown.space.prevent="openChatAvatarPicker('them')">
+            <span class="chat-setting-icon"><Users :size="18" :stroke-width="1.8" /></span>
+            <div class="chat-setting-copy"><strong>对方头像</strong><small>{{ chatAppearance('theirAvatar') ? '已设置，点击更换' : '未设置，使用角色头像' }}</small></div>
+          </section>
+          <section class="chat-setting-card" role="button" tabindex="0" @click="openChatSettingEditor('avatar-shape')" @keydown.enter="openChatSettingEditor('avatar-shape')" @keydown.space.prevent="openChatSettingEditor('avatar-shape')">
+            <span class="chat-setting-icon"><Shapes :size="18" :stroke-width="1.8" /></span>
+            <div class="chat-setting-copy"><strong>头像形状</strong><small>{{ chatAppearance('avatarShape') === 'rounded' ? '圆角方形' : '圆形' }}</small></div>
+          </section>
+          <section class="chat-setting-card" role="button" tabindex="0" @click="openChatSettingEditor('bubble-style')" @keydown.enter="openChatSettingEditor('bubble-style')" @keydown.space.prevent="openChatSettingEditor('bubble-style')">
+            <span class="chat-setting-icon"><MessageCircle :size="18" :stroke-width="1.8" /></span>
+            <div class="chat-setting-copy"><strong>气泡样式</strong><small>{{ chatAppearance('bubbleStyle') === 'rounded' ? '圆角' : '默认' }}</small></div>
+          </section>
+          <section class="chat-setting-card" role="button" tabindex="0" @click="openChatSettingEditor('bubble-color')" @keydown.enter="openChatSettingEditor('bubble-color')" @keydown.space.prevent="openChatSettingEditor('bubble-color')">
+            <span class="chat-setting-icon"><Palette :size="18" :stroke-width="1.8" /></span>
+            <div class="chat-setting-copy"><strong>气泡颜色</strong><small>{{ chatChoiceConfig['bubble-color'].options.find((option) => option.id === (chatAppearance('bubbleColor') || 'default'))?.label }}</small></div>
+          </section>
+          <section class="chat-setting-card" role="button" tabindex="0" @click="openChatSettingEditor('human-like-reply')" @keydown.enter="openChatSettingEditor('human-like-reply')" @keydown.space.prevent="openChatSettingEditor('human-like-reply')">
+            <span class="chat-setting-icon"><MessageSquareText :size="18" :stroke-width="1.8" /></span>
+            <div class="chat-setting-copy"><strong>真人连发</strong><small>{{ chatAppearance('humanLikeReply') === 'on' ? '开启' : '关闭' }}，回复像真人连续发消息</small></div>
+          </section>
+          <section class="chat-setting-card" role="button" tabindex="0" @click="openChatSettingEditor('long-distance')" @keydown.enter="openChatSettingEditor('long-distance')" @keydown.space.prevent="openChatSettingEditor('long-distance')">
+            <span class="chat-setting-icon"><MapPin :size="18" :stroke-width="1.8" /></span>
+            <div class="chat-setting-copy"><strong>线上异地</strong><small>{{ chatAppearance('longDistance') === 'on' ? '开启' : '关闭' }}，角色不主动约见或寄送东西</small></div>
+          </section>
+          <section class="chat-setting-card" role="button" tabindex="0" @click="openChatSettingEditor('city-mapping')" @keydown.enter="openChatSettingEditor('city-mapping')" @keydown.space.prevent="openChatSettingEditor('city-mapping')">
+            <span class="chat-setting-icon"><Building2 :size="18" :stroke-width="1.8" /></span>
+            <div class="chat-setting-copy"><strong>虚拟城市与真实城市</strong><small>{{ chatAppearance('cityMapping') && (chatAppearance('cityMapping').user?.virtual || chatAppearance('cityMapping').user?.real || chatAppearance('cityMapping').character?.virtual || chatAppearance('cityMapping').character?.real) ? '已设置' : '未设置' }}</small></div>
           </section>
           </div>
           <div class="chat-settings-group reply-display-group">
@@ -3295,12 +3534,27 @@ function dismissFriendRequest(request) {
     </section>
     <div v-if="chatSettingEditor" class="chat-setting-editor-overlay" role="presentation" @click.self="chatSettingEditor = ''">
       <form class="chat-setting-editor-card" role="dialog" aria-modal="true" @submit.prevent="saveChatSettingEditor">
-        <h3>{{ chatSettingEditor === 'remark' ? '聊天备注' : chatSettingEditor === 'memory' ? '角色短期记忆' : chatSettingEditor === 'images' ? '图片消息记忆' : '图片传输画质' }}</h3>
-        <div v-if="chatSettingEditor === 'quality'" class="chat-setting-quality-options" role="radiogroup" aria-label="图片传输画质">
-          <button v-for="option in imageQualityOptions" :key="option.id" type="button" class="chat-setting-quality-option" :class="{ 'is-selected': chatSettingEditorValue === option.id }" role="radio" :aria-checked="chatSettingEditorValue === option.id" @click="chatSettingEditorValue = option.id; saveChatSettingEditor()">
-            <span><strong>{{ option.label }}</strong><small>{{ option.tokens }} tokens/张</small></span><i v-if="chatSettingEditorValue === option.id" aria-hidden="true">✓</i>
+        <span class="dialog-glyph" aria-hidden="true"><PhPencilSimple v-if="chatSettingEditor === 'remark'" weight="bold" :size="26" /><PhBrain v-else-if="chatSettingEditor === 'memory'" weight="bold" :size="26" /><PhImages v-else-if="chatSettingEditor === 'images'" weight="bold" :size="26" /><PhUserCircle v-else-if="chatSettingEditor === 'avatar-shape'" weight="bold" :size="26" /><PhChatCircle v-else-if="chatSettingEditor === 'bubble-style'" weight="bold" :size="26" /><PhPalette v-else-if="chatSettingEditor === 'bubble-color'" weight="bold" :size="26" /><PhMapPin v-else-if="chatSettingEditor === 'long-distance'" weight="bold" :size="26" /><PhBuildings v-else-if="chatSettingEditor === 'city-mapping'" weight="bold" :size="26" /><PhSlidersHorizontal v-else weight="bold" :size="26" /></span>
+        <h3>{{ chatChoiceConfig[chatSettingEditor]?.title || (chatSettingEditor === 'remark' ? '聊天备注' : chatSettingEditor === 'memory' ? '角色短期记忆' : chatSettingEditor === 'images' ? '图片消息记忆' : chatSettingEditor === 'city-mapping' ? '虚拟城市与真实城市' : '图片传输画质') }}</h3>
+        <div v-if="chatSettingEditor === 'quality' || chatChoiceConfig[chatSettingEditor]" class="chat-setting-quality-options" role="radiogroup" aria-label="选择项">
+          <button v-for="option in choiceOptionsOf(chatSettingEditor)" :key="option.id" type="button" class="chat-setting-quality-option" :class="{ 'is-selected': chatSettingEditorValue === option.id }" role="radio" :aria-checked="chatSettingEditorValue === option.id" @click="chatSettingEditorValue = option.id; saveChatSettingEditor()">
+            <span><strong>{{ option.label }}</strong><small v-if="option.tokens">{{ option.tokens }} tokens/张</small></span><i v-if="chatSettingEditorValue === option.id" aria-hidden="true">✓</i>
           </button>
         </div>
+        <template v-if="chatSettingEditor === 'city-mapping'">
+          <fieldset class="city-mapping-fields">
+            <legend>我（用户）</legend>
+            <label class="chat-setting-editor-field"><span>虚拟城市</span><input v-model="cityDraft.user.virtual" type="text" maxlength="40" placeholder="例如：云栖镇" /></label>
+            <label class="chat-setting-editor-field"><span>真实城市</span><input v-model="cityDraft.user.real" type="text" maxlength="40" placeholder="例如：杭州" /></label>
+          </fieldset>
+          <fieldset class="city-mapping-fields">
+            <legend>角色</legend>
+            <label class="chat-setting-editor-field"><span>虚拟城市</span><input v-model="cityDraft.character.virtual" type="text" maxlength="40" placeholder="例如：青石渡" /></label>
+            <label class="chat-setting-editor-field"><span>真实城市</span><input v-model="cityDraft.character.real" type="text" maxlength="40" placeholder="例如：成都" /></label>
+          </fieldset>
+          <p class="city-mapping-hint">虚拟城市和真实城市都可以不填。只填真实城市时，就按真实城市写。两项都填时，虚拟城市会参照这个真实城市的气候、地理和生活方式来写。</p>
+          <footer><button type="button" @click="chatSettingEditor = ''">取消</button><button type="submit">保存</button></footer>
+        </template>
         <template v-else>
         <label class="chat-setting-editor-field">
           <span>{{ chatSettingEditor === 'remark' ? '备注名称' : chatSettingEditor === 'memory' ? '记忆轮数（1–500）' : '图片数量（1–50）' }}</span>
@@ -3319,20 +3573,35 @@ function dismissFriendRequest(request) {
         </span>
       </div>
     </Teleport>
-    <div v-if="characterStatusOpen && latestCharacterStatus && activeChat" class="acrylic-overlay character-status-overlay" role="dialog" aria-modal="true" aria-label="角色状态" @click.self="characterStatusOpen = false">
-      <section class="character-ticket-card">
-        <button type="button" class="character-ticket-close" aria-label="关闭角色状态" @click="characterStatusOpen = false">×</button>
-        
-        <div class="character-ticket-head"><div class="character-ticket-avatar" :style="{ '--avatar-color': activeChat.color || '#b9a58b' }"><img v-if="activeChat.avatarImage" :src="activeChat.avatarImage" alt="" /><span v-else>{{ (activeChat.name || '？').slice(0, 1) }}</span></div>
-        <div class="character-ticket-meta"><h2>{{ chatDisplayName(activeChat) }}</h2><p class="character-ticket-caption">即时状态记录</p><span class="character-ticket-chip">{{ messageTime(latestCharacterStatusMessage) }}</span></div></div>
-        <div class="character-ticket-perforation" aria-hidden="true"><span /><i /><span /></div>
-        <p v-if="latestCharacterStatus.feeling" class="status-feeling">“{{ latestCharacterStatus.feeling }}”</p><p v-if="latestCharacterStatusTranslation?.feeling && chatTranslationEnabled()" :class="{ 'status-feeling-translation': true }">“{{ latestCharacterStatusTranslation.feeling }}”</p>
-        <div class="character-ticket-footer"><span>JY ARCHIVE</span></div>
+    <div v-if="characterStatusOpen && latestCharacterStatus && activeChat" class="status-glass-overlay" role="dialog" aria-modal="true" aria-label="角色状态" @click.self="characterStatusOpen = false">
+      <section class="status-glass-panel">
+        <header class="status-glass-head">
+          <div class="status-glass-who">
+            <div class="status-glass-avatar" :style="{ '--avatar-color': activeChat.color || '#b9a58b' }"><img v-if="activeChat.avatarImage" :src="activeChat.avatarImage" alt="" /><span v-else>{{ (activeChat.name || '？').slice(0, 1) }}</span></div>
+            <div><h2>{{ chatDisplayName(activeChat) }}</h2><p>{{ messageTime(latestCharacterStatusMessage) }}</p></div>
+          </div>
+          <button type="button" class="status-glass-close" aria-label="关闭角色状态" @click="characterStatusOpen = false">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg>
+          </button>
+        </header>
+        <div class="status-glass-body">
+          <div v-for="field in statusDisplayFields" :key="field.key" class="status-glass-item" :class="{ 'is-score': field.kind === 'score', 'is-quote': field.key === 'feeling' }">
+            <template v-if="field.kind === 'score'">
+              <div class="status-glass-row"><span class="status-glass-label">{{ field.label }}</span><strong class="status-battery-value">{{ field.value }}%</strong></div>
+              <div class="status-battery" role="meter" :aria-valuenow="field.value" aria-valuemin="0" aria-valuemax="100" :aria-label="field.label"><span v-for="n in 100" :key="n" class="status-battery-cell" :class="{ on: n <= field.value }"></span></div>
+            </template>
+            <template v-else>
+              <span class="status-glass-label">{{ field.label }}</span>
+              <p class="status-glass-text">{{ field.key === 'feeling' ? `“${field.value}”` : field.value }}</p>
+              <p v-if="latestCharacterStatusTranslation?.[field.key]" class="status-glass-translation">{{ field.key === 'feeling' ? `“${latestCharacterStatusTranslation[field.key]}”` : latestCharacterStatusTranslation[field.key] }}</p>
+            </template>
+          </div>
+        </div>
       </section>
     </div>
     <div v-if="historyActionDialog" class="acrylic-overlay history-confirm-overlay" @click.self="historyActionDialog = null">
       <section class="message-edit-dialog history-confirm-dialog" role="alertdialog" aria-modal="true" aria-labelledby="history-confirm-title">
-        <span class="history-confirm-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 3 22 21H2L12 3Z"/><path d="M12 9v5m0 3v.01"/></svg></span>
+        <span class="dialog-glyph dialog-glyph-danger" aria-hidden="true"><PhWarning weight="bold" :size="26" /></span>
         <h3 id="history-confirm-title">{{ historyActionDialog === 'clear' ? '清除聊天记录？' : '重启这段聊天？' }}</h3>
         <p>{{ historyActionDialog === 'clear' ? '聊天消息会被删除，但角色的短期记忆内容会保留，并在后续回复时继续参考。' : '聊天消息和角色的短期记忆内容都会被清除。此操作无法撤销。' }}</p>
         <footer><button type="button" @click="historyActionDialog = null">取消</button><button type="button" class="history-confirm-delete" @click="confirmHistoryAction">{{ historyActionDialog === 'clear' ? '删除记录' : '确认重启' }}</button></footer>
@@ -3364,6 +3633,7 @@ function dismissFriendRequest(request) {
     
     <div v-if="lorebookPickerOpen" class="lorebook-picker-overlay" role="presentation" @click.self="lorebookPickerOpen = false">
       <section class="lorebook-picker" role="dialog" aria-modal="true" aria-label="绑定世界书">
+        <span class="dialog-glyph" aria-hidden="true"><PhBookOpen weight="bold" :size="26" /></span>
         <header><strong>绑定世界书</strong><button type="button" aria-label="关闭" @click="lorebookPickerOpen = false">×</button></header>
         <p>勾选后，这个聊天会注入所选世界书或文件夹里的条目。</p>
         <div class="lorebook-picker-list">
@@ -3435,31 +3705,18 @@ function dismissFriendRequest(request) {
             <button type="button" aria-label="返回聊天设置" @click="personaBindingOpen = false">‹</button>
           </header>
           <div class="persona-binding-content">
-            <p class="persona-binding-intro">当前全局绑定的用户人设</p>
-            <div class="persona-stamp-stack" :class="{ expanded: personaProfilesExpanded }">
-              <span v-for="layer in personaStampLayers" :key="layer.profile.id || 'default-layer'" class="persona-stamp-layer" :class="`persona-stamp-layer-${layer.depth}`" aria-hidden="true">
-                <span class="layer-kicker">JY · PERSONAL ARCHIVE</span>
-                <span class="layer-portrait"><img v-if="layer.profile.avatar" :src="layer.profile.avatar" alt="" /><span v-else>{{ (layer.profile.name || '我').slice(0, 1) }}</span></span>
-                <span class="layer-name">{{ layer.profile.name || '我的人设' }}</span>
-              </span>
-              <button class="persona-stamp current-persona-stamp" type="button" aria-label="展开并切换用户人设" :aria-expanded="personaProfilesExpanded" @click="personaProfilesExpanded = !personaProfilesExpanded">
-                <span class="stamp-kicker"><span>JY · PERSONAL ARCHIVE</span><span>VOL. 01</span></span>
-                <span class="stamp-editorial-title">IDENTITY<br />IN PRINT</span>
-                <span class="stamp-portrait">
-                  <img v-if="activeBindingProfile.avatar" :src="activeBindingProfile.avatar" alt="用户头像" />
-                  <span v-else>{{ (activeBindingProfile.name || '我').slice(0, 1) }}</span>
-                </span>
-                <span class="stamp-caption"><strong>{{ activeBindingProfile.name || '我的人设' }}</strong><small>USER PERSONA · {{ String(Math.max(1, personaProfileOptions.findIndex((profile) => profile.id === chatConfig.profileId) + 1)).padStart(2, '0') }}</small></span>
-                <span class="stamp-bottom">JYOS — IDENTITY ISSUE</span>
-              </button>
-              <div v-if="personaProfilesExpanded" class="persona-stamp-options" aria-label="选择用户人设">
-                <button v-for="profile in personaProfileOptions" :key="profile.id || 'default-profile'" class="persona-stamp-option" :class="{ selected: (chatConfig.profileId || '') === profile.id, 'currently-visible': (chatConfig.profileId || '') === profile.id }" type="button" :aria-label="`切换到${profile.name || '未命名人设'}`" @click="assignPersona(profile.id); personaProfilesExpanded = false">
-                  <span class="option-portrait"><img v-if="profile.avatar" :src="profile.avatar" :alt="`${profile.name || '用户'}头像`" /><span v-else>{{ (profile.name || '我').slice(0, 1) }}</span></span>
-                  <span class="option-name">{{ profile.name || '未命名人设' }}</span>
-                  <span v-if="(chatConfig.profileId || '') === profile.id" class="option-check" aria-label="当前绑定">✓</span>
+            <p class="persona-binding-intro">{{ personaBindingIntro }}</p>
+            <ul class="persona-list" aria-label="选择用户人设">
+              <li v-if="personaBindingTargetId"><button type="button" class="persona-row" :class="{ selected: personaBindingFollowing }" @click="followDefaultPersona"><span class="persona-row-name">跟随默认人设</span><span v-if="personaBindingFollowing" class="persona-row-check" aria-label="当前使用默认人设">✓</span></button></li>
+              <li v-for="profile in personaProfileOptions" :key="profile.id || 'default-profile'">
+                <button type="button" class="persona-row" :class="{ selected: personaBindingCurrentId === profile.id && !personaBindingFollowing }" :aria-label="`切换到${profile.name || '未命名人设'}`" @click="assignPersona(profile.id)">
+                  <span class="persona-row-avatar"><img v-if="profile.avatar" :src="profile.avatar" :alt="`${profile.name || '用户'}头像`" /><span v-else>{{ (profile.name || '我').slice(0, 1) }}</span></span>
+                  <span class="persona-row-name">{{ profile.name || '未命名人设' }}</span>
+                  <span v-if="personaBindingCurrentId === profile.id && !personaBindingFollowing" class="persona-row-check" aria-label="当前绑定">✓</span>
                 </button>
-              </div>
-            </div>
+              </li>
+            </ul>
+            <p v-if="!personaProfileOptions.length" class="persona-list-empty">还没有人设，请先在人设库中新建。</p>
           </div>
         </section>
       </div>
@@ -3479,6 +3736,14 @@ function dismissFriendRequest(request) {
       eyebrow="CHAT BACKGROUND"
       @save="saveChatBackground"
       @close="chatBackgroundDialogOpen = false"
+    />
+    <PhotoPickerDialog
+      v-if="chatAvatarPickerTarget"
+      :model-value="chatAppearance(chatAvatarPickerTarget === 'me' ? 'myAvatar' : 'theirAvatar')"
+      :title="chatAvatarPickerTarget === 'me' ? '设置我的头像' : '设置对方头像'"
+      eyebrow="CHAT AVATAR"
+      @save="saveChatAvatar"
+      @close="chatAvatarPickerTarget = ''"
     />
   </div>
 </template>
@@ -3860,9 +4125,11 @@ function dismissFriendRequest(request) {
 @keyframes fx-fall-paper{0%{transform:translate3d(0,0,0) rotate(0);opacity:0}6%{opacity:1}100%{transform:translate3d(var(--sway),112vh,0) rotate(var(--spin));opacity:0}}
 @keyframes fx-flip{0%{transform:scaleY(1)}50%{transform:scaleY(.2)}100%{transform:scaleY(1)}}
 @media(prefers-reduced-motion:reduce){.fullscreen-effect *{animation-duration:.01s!important;animation-iteration-count:1!important}}
-.emoji-picker{padding:4px 2px 2px}
-.emoji-picker-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:10px;font-size:14px;font-weight:600}
-.emoji-back{height:30px;padding:0 10px;border:0;border-radius:15px;background:#f2f2f7;color:#555;font-size:12px;cursor:pointer}
+.emoji-picker{padding:0 2px 2px}
+.emoji-picker-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:6px}
+.emoji-back{width:32px;height:32px;display:grid;place-items:center;padding:0;border:0;border-radius:50%;background:transparent;color:#3a3a3c;cursor:pointer}
+.emoji-back svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.attachment-inline:has(.emoji-picker){padding-top:6px}
 .emoji-grid{display:grid;grid-template-columns:repeat(8,1fr);gap:4px}
 .emoji-choice{display:grid;place-items:center;height:40px;padding:0;border:0;border-radius:10px;background:transparent;font-size:22px;line-height:1;cursor:pointer}
 .emoji-choice:active{background:rgba(0,0,0,.06)}
@@ -4127,7 +4394,7 @@ function dismissFriendRequest(request) {
 .moments-topbar{position:absolute;top:0;left:0;right:0;z-index:4;background:transparent!important;backdrop-filter:none!important;-webkit-backdrop-filter:none!important}.moments-topbar .back-button,.moments-topbar .round-action{color:#343638;background:transparent;box-shadow:none}.moments-topbar{height:calc(env(safe-area-inset-top) + 54px);box-sizing:border-box;padding-top:env(safe-area-inset-top)}
 .chat-content>.welcome{width:100%;text-align:left}
 .chat-content>.welcome .chat-list-back-button{align-self:flex-start}
-.moments-interval-control{padding:14px 16px 12px;border-bottom:1px solid rgba(0,0,0,.055);color:#5d625f}.moments-interval-control.disabled{opacity:.48}.moments-interval-heading,.moments-interval-custom{display:flex;align-items:center;justify-content:space-between;gap:14px}.moments-interval-heading{font-size:13px}.moments-interval-heading strong{color:#686e6a;font-size:13px;font-weight:600}.moments-interval-slider{width:100%;height:24px;display:block;margin:9px 0 3px;accent-color:#b9bfbb;cursor:pointer}.moments-interval-slider:disabled{cursor:not-allowed}.moments-interval-custom{font-size:12px}.moments-interval-custom input{width:84px;padding:7px 9px;border:1px solid #e3e5e3;border-radius:9px;background:rgba(255,255,255,.7);color:#555;text-align:right;font:inherit}.moments-interval-custom input:focus{outline:1px solid #c5cbc7}.moments-interval-control>small{display:block;margin-top:8px;color:#999;font-size:11px}.moments-page{position:absolute;inset:0;overflow-x:hidden;overflow-y:auto;overscroll-behavior-y:contain;-webkit-overflow-scrolling:touch;background:rgb(var(--moments-surface-rgb)/.96);padding-top:0;padding-bottom:calc(env(safe-area-inset-bottom) + 72px);box-sizing:border-box}.moments-cover{height:min(36dvh,300px);min-height:200px;position:relative;margin-top:0;padding-top:calc(env(safe-area-inset-top) + 54px);box-sizing:border-box;background:linear-gradient(to bottom,transparent 66%,rgb(var(--moments-surface-rgb)/.10) 78%,rgb(var(--moments-surface-rgb)/.46) 89%,rgb(var(--moments-surface-rgb)/.88) 97%,rgb(var(--moments-surface-rgb)) 100%),var(--moments-cover-image,linear-gradient(145deg,#dedbd5,#b9b6b0));background-position:center;background-size:cover;cursor:pointer}.moments-cover-hint{position:absolute;right:18px;bottom:90px;color:#fff;font-size:12px;text-shadow:0 1px 8px #0008}.moments-profile{position:absolute;right:20px;bottom:-24px;display:flex;align-items:center;gap:12px;color:#fff;text-shadow:0 1px 5px #0006}.moments-profile strong{font-size:16px}.moments-avatar,.moment-avatar{width:68px;height:68px;display:grid;place-items:center;overflow:hidden;border:3px solid #fff;border-radius:50%;color:#777;background:#e8e5e0;font-size:20px}.moments-avatar img{width:100%;height:100%;object-fit:cover}.moments-feed{padding:14px 8px 16px}.moment-avatar{width:42px;height:42px;flex:none;border:0;font-size:14px}.moment-body{min-width:0;flex:1}.moment-body p{margin:4px 0;color:#333;font-size:12.5px;line-height:1.5;white-space:pre-wrap;overflow-wrap:anywhere}.moment-body small{display:block;margin-top:9px;color:#aaa;font-size:11px}.moment-image{display:block;max-width:100%;max-height:260px;margin-top:8px;border-radius:5px;object-fit:cover}.moments-empty{padding:12px 0;color:#aaa;text-align:center;font-size:11px}.moment-composer-backdrop{position:fixed;inset:0;z-index:80;display:grid;place-items:center;padding:16px;background:#0005;backdrop-filter:blur(6px)}.moment-composer{width:min(100%,480px);max-height:calc(100dvh - 40px);overflow:auto;padding:17px;border-radius:20px;background:#fff}.moment-composer header{display:flex;align-items:center;justify-content:space-between;margin-bottom:14px}.moment-composer header button{border:0;color:#777;background:transparent}.moment-composer .moment-publish{padding:7px 14px;border-radius:16px;color:#fff;background:#738b78}.moment-composer .moment-publish:disabled{opacity:.45}.moment-composer textarea{width:100%;min-height:130px;resize:vertical;box-sizing:border-box;border:0;outline:0;font:inherit;font-size:15px}.moment-composer-tools{display:flex;align-items:flex-end;gap:10px;margin:10px 0 16px}.moment-add-image{width:76px;height:76px;display:grid;place-items:center;padding:0;border:0;border-radius:5px;color:#85888a;background:#ededed;cursor:pointer}.moment-add-image svg{width:32px;height:32px;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}.moment-tool-hint{padding-bottom:4px;color:#aaa;font-size:11px}.moment-image-preview{width:76px;height:76px;position:relative}.moment-image-preview img{width:100%;height:100%;border-radius:5px;object-fit:cover}.moment-image-preview button{position:absolute;top:-7px;right:-7px;width:22px;height:22px;border:0;border-radius:50%;color:white;background:#555;font-size:17px}.moment-option{min-height:48px;display:flex;align-items:center;gap:10px;border:0;border-bottom:1px solid #f0f0ef;color:#454746;background:transparent;text-align:left;font:inherit;font-size:13px;cursor:pointer}.moment-option-icon{width:22px;flex:none;color:#858b86;text-align:center;font-size:17px}.moment-option>span:nth-child(2){flex:none}.moment-option small{min-width:0;flex:1;overflow:hidden;color:#999;text-align:right;text-overflow:ellipsis;white-space:nowrap;font-size:12px}.moment-option b{flex:none;color:#b6b8b6;font-size:19px;font-weight:400}.moment-option:active{background:#f8f9f7}.moment-friend-avatar{flex:none;overflow:hidden;font-size:14px}.moment-friend-avatar img{width:100%;height:100%;object-fit:cover}.moment-friend-avatar>span{display:grid;width:100%;height:100%;place-items:center}.moment-composer>input[type=file],.moments-page>input[type=file]{position:absolute!important;width:1px!important;height:1px!important;min-width:0!important;min-height:0!important;margin:0!important;padding:0!important;border:0!important;overflow:hidden!important;clip:rect(0,0,0,0)!important;clip-path:inset(50%)!important;white-space:nowrap!important;opacity:0!important;pointer-events:none!important;appearance:none!important;-webkit-appearance:none!important}.moment-subdialog-backdrop{position:fixed;inset:0;z-index:95;display:grid;place-items:center;padding:18px;background:#0005;backdrop-filter:blur(6px)}.moment-subdialog{width:min(100%,420px);max-height:min(80dvh,620px);overflow:auto;padding:16px;border-radius:18px;background:#fff;box-shadow:0 16px 50px #0002}.moments-page .moment-composer-backdrop,.moments-page .moment-subdialog-backdrop{background:rgba(244,250,245,.72);backdrop-filter:none;-webkit-backdrop-filter:none}.moments-page .moment-composer,.moments-page .moment-subdialog{border:0;border-radius:24px;background:#fff;box-shadow:0 12px 36px rgba(75,115,84,.12)}.moments-page .moment-composer header,.moments-page .moment-subdialog header{margin-bottom:16px}.moments-page .moment-composer header button,.moments-page .moment-subdialog header button{min-height:36px;padding:0 12px;border:0;border-radius:18px;color:#568364;background:#eaf5ec;font:inherit;font-size:13px}.moments-page .moment-composer .moment-publish,.moments-page .moment-subdialog header button:last-child{color:#477b56;background:#dff1e3;font-weight:600}.moments-page .moment-composer .moment-publish:disabled{color:#7d9d84;background:#edf5ee}.moments-page .moment-choice{color:#46554a}.moments-page .moment-choice i{color:#5b9669}.moments-page .moment-subdialog{width:min(calc(100% - 32px),446px);padding:17px;box-sizing:border-box}.moments-page .moment-option,.moments-page .moment-choice{width:100%;box-sizing:border-box;border:0;border-radius:0;background:transparent}.moments-page .moment-option{min-height:48px;margin-top:0;padding:0}.moments-page .moment-choice{min-height:48px;margin:0;padding:0}.moments-page .moment-option:active,.moments-page .moment-choice:active{background:transparent}
+.moments-interval-control{padding:14px 16px 12px;border-bottom:1px solid rgba(0,0,0,.055);color:#5d625f}.moments-interval-control.disabled{opacity:.48}.moments-interval-heading,.moments-interval-custom{display:flex;align-items:center;justify-content:space-between;gap:14px}.moments-interval-heading{font-size:13px}.moments-interval-heading strong{color:#686e6a;font-size:13px;font-weight:600}.moments-interval-slider{width:100%;height:24px;display:block;margin:9px 0 3px;accent-color:#b9bfbb;cursor:pointer}.moments-interval-slider:disabled{cursor:not-allowed}.moments-interval-custom{font-size:12px}.moments-interval-custom input{width:84px;padding:7px 9px;border:1px solid #e3e5e3;border-radius:9px;background:rgba(255,255,255,.7);color:#555;text-align:right;font:inherit}.moments-interval-custom input:focus{outline:1px solid #c5cbc7}.moments-interval-control>small{display:block;margin-top:8px;color:#999;font-size:11px}.moments-page{position:absolute;inset:0;overflow-x:hidden;overflow-y:auto;overscroll-behavior-y:contain;-webkit-overflow-scrolling:touch;background:rgb(var(--moments-surface-rgb)/.96);padding-top:0;padding-bottom:calc(env(safe-area-inset-bottom) + 72px);box-sizing:border-box}.moments-cover{height:min(48dvh,420px);min-height:280px;position:relative;margin-top:0;padding-top:calc(env(safe-area-inset-top) + 54px);box-sizing:border-box;background:linear-gradient(to bottom,transparent 66%,rgb(var(--moments-surface-rgb)/.10) 78%,rgb(var(--moments-surface-rgb)/.46) 89%,rgb(var(--moments-surface-rgb)/.88) 97%,rgb(var(--moments-surface-rgb)) 100%),var(--moments-cover-image,linear-gradient(145deg,#dedbd5,#b9b6b0));background-position:center;background-size:cover;cursor:pointer}.moments-cover-hint{position:absolute;right:18px;bottom:90px;color:#fff;font-size:12px;text-shadow:0 1px 8px #0008}.moments-profile{position:absolute;right:20px;bottom:-24px;display:flex;align-items:center;gap:12px;color:#fff;text-shadow:0 1px 5px #0006}.moments-profile strong{font-size:16px}.moments-avatar,.moment-avatar{width:68px;height:68px;display:grid;place-items:center;overflow:hidden;border:3px solid #fff;border-radius:50%;color:#777;background:#e8e5e0;font-size:20px}.moments-avatar img{width:100%;height:100%;object-fit:cover}.moments-feed{padding:14px 8px 16px}.moment-avatar{width:42px;height:42px;flex:none;border:0;font-size:14px}.moment-body{min-width:0;flex:1}.moment-body p{margin:4px 0;color:#333;font-size:12.5px;line-height:1.5;white-space:pre-wrap;overflow-wrap:anywhere}.moment-body small{display:block;margin-top:9px;color:#aaa;font-size:11px}.moment-image{display:block;max-width:100%;max-height:260px;margin-top:8px;border-radius:5px;object-fit:cover}.moments-empty{padding:12px 0;color:#aaa;text-align:center;font-size:11px}.moment-composer-backdrop{position:fixed;inset:0;z-index:80;display:grid;place-items:center;padding:16px;background:#0005;backdrop-filter:blur(6px)}.moment-composer{width:min(100%,480px);max-height:calc(100dvh - 40px);overflow:auto;padding:17px;border-radius:20px;background:#fff}.moment-composer header{display:flex;align-items:center;justify-content:space-between;margin-bottom:14px}.moment-composer header button{border:0;color:#777;background:transparent}.moment-composer .moment-publish{padding:7px 14px;border-radius:16px;color:#fff;background:#738b78}.moment-composer .moment-publish:disabled{opacity:.45}.moment-composer textarea{width:100%;min-height:130px;resize:vertical;box-sizing:border-box;border:0;outline:0;font:inherit;font-size:15px}.moment-composer-tools{display:flex;align-items:flex-end;gap:10px;margin:10px 0 16px}.moment-add-image{width:76px;height:76px;display:grid;place-items:center;padding:0;border:0;border-radius:5px;color:#85888a;background:#ededed;cursor:pointer}.moment-add-image svg{width:32px;height:32px;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}.moment-tool-hint{padding-bottom:4px;color:#aaa;font-size:11px}.moment-image-preview{width:76px;height:76px;position:relative}.moment-image-preview img{width:100%;height:100%;border-radius:5px;object-fit:cover}.moment-image-preview button{position:absolute;top:-7px;right:-7px;width:22px;height:22px;border:0;border-radius:50%;color:white;background:#555;font-size:17px}.moment-option{min-height:48px;display:flex;align-items:center;gap:10px;border:0;border-bottom:1px solid #f0f0ef;color:#454746;background:transparent;text-align:left;font:inherit;font-size:13px;cursor:pointer}.moment-option-icon{width:22px;flex:none;color:#858b86;text-align:center;font-size:17px}.moment-option>span:nth-child(2){flex:none}.moment-option small{min-width:0;flex:1;overflow:hidden;color:#999;text-align:right;text-overflow:ellipsis;white-space:nowrap;font-size:12px}.moment-option b{flex:none;color:#b6b8b6;font-size:19px;font-weight:400}.moment-option:active{background:#f8f9f7}.moment-friend-avatar{flex:none;overflow:hidden;font-size:14px}.moment-friend-avatar img{width:100%;height:100%;object-fit:cover}.moment-friend-avatar>span{display:grid;width:100%;height:100%;place-items:center}.moment-composer>input[type=file],.moments-page>input[type=file]{position:absolute!important;width:1px!important;height:1px!important;min-width:0!important;min-height:0!important;margin:0!important;padding:0!important;border:0!important;overflow:hidden!important;clip:rect(0,0,0,0)!important;clip-path:inset(50%)!important;white-space:nowrap!important;opacity:0!important;pointer-events:none!important;appearance:none!important;-webkit-appearance:none!important}.moment-subdialog-backdrop{position:fixed;inset:0;z-index:95;display:grid;place-items:center;padding:18px;background:#0005;backdrop-filter:blur(6px)}.moment-subdialog{width:min(100%,420px);max-height:min(80dvh,620px);overflow:auto;padding:16px;border-radius:18px;background:#fff;box-shadow:0 16px 50px #0002}.moments-page .moment-composer-backdrop,.moments-page .moment-subdialog-backdrop{background:rgba(244,250,245,.72);backdrop-filter:none;-webkit-backdrop-filter:none}.moments-page .moment-composer,.moments-page .moment-subdialog{border:0;border-radius:24px;background:#fff;box-shadow:0 12px 36px rgba(75,115,84,.12)}.moments-page .moment-composer header,.moments-page .moment-subdialog header{margin-bottom:16px}.moments-page .moment-composer header button,.moments-page .moment-subdialog header button{min-height:36px;padding:0 12px;border:0;border-radius:18px;color:#568364;background:#eaf5ec;font:inherit;font-size:13px}.moments-page .moment-composer .moment-publish,.moments-page .moment-subdialog header button:last-child{color:#477b56;background:#dff1e3;font-weight:600}.moments-page .moment-composer .moment-publish:disabled{color:#7d9d84;background:#edf5ee}.moments-page .moment-choice{color:#46554a}.moments-page .moment-choice i{color:#5b9669}.moments-page .moment-subdialog{width:min(calc(100% - 32px),446px);padding:17px;box-sizing:border-box}.moments-page .moment-option,.moments-page .moment-choice{width:100%;box-sizing:border-box;border:0;border-radius:0;background:transparent}.moments-page .moment-option{min-height:48px;margin-top:0;padding:0}.moments-page .moment-choice{min-height:48px;margin:0;padding:0}.moments-page .moment-option:active,.moments-page .moment-choice:active{background:transparent}
 .moments-topbar .topbar-spacer{flex:1}
 .moment-generation-error-backdrop{background:transparent!important;backdrop-filter:none!important;-webkit-backdrop-filter:none!important}.moment-generation-error-card{width:min(100%,480px);padding:26px 24px 22px;border-radius:24px;box-shadow:0 18px 55px rgba(32,55,43,.14)}.moment-generation-error-card header{margin-bottom:16px}.moment-generation-error-card header strong{font-size:19px;color:#343a36}.moment-generation-error-card p{margin:0;color:#626a65;font-size:15px;line-height:1.65;overflow-wrap:anywhere}.moment-generation-error-confirm{width:100%;min-height:46px;margin-top:22px;border:0;border-radius:14px;color:#fff;background:#648b70;font:inherit;font-size:15px;font-weight:600;cursor:pointer}.moment-generation-error-confirm:active{background:#52775e}.moment-choice{width:100%;min-height:48px;display:flex;align-items:center;justify-content:space-between;border:0;border-bottom:1px solid #eee;color:#444;background:#fff;text-align:left;font:inherit;font-size:14px}.moment-choice i{color:#718879;font-style:normal}.moment-picker-tip{color:#999;font-size:12px}.moment-friend-option{min-height:64px;display:flex;align-items:center;gap:14px;padding:8px 4px;border-bottom:0;font-size:14px}.moments-page .moment-friend-option{min-height:68px;gap:15px;padding:10px 6px;border:0}.moments-page .moment-friend-avatar{width:42px;height:42px;flex:none;border:2px solid #f2f7f1;box-shadow:0 2px 8px rgba(80,115,86,.1)}.moments-page .moment-friend-option input{width:18px;height:18px;margin:0 4px 0 0;accent-color:#78917e}.moments-page .moment-friend-option>span:last-child{line-height:1.5}.moment-friend-option input{accent-color:#78917e}.moment-friend-avatar{width:32px;height:32px;display:grid;place-items:center;border-radius:50%;color:#68776c;background:#edf0eb}.moment-location-dialog{width:min(100%,500px)}.moment-map-preview{height:190px;position:relative;display:grid;place-items:center;overflow:hidden;margin:10px 0;border-radius:13px;background:#e9ede7}.moment-map-preview>span{z-index:1;color:#d35c4b;font-size:27px}.moment-map-preview small{position:absolute;bottom:10px;color:#737c73;font-size:10px}.moment-map-grid{position:absolute;inset:-30%;background:repeating-linear-gradient(25deg,transparent 0 32px,#fff 33px 36px,transparent 37px 70px),repeating-linear-gradient(115deg,transparent 0 48px,#d8dfd5 49px 52px,transparent 53px 90px)}.moment-location-search-row{display:flex;gap:7px}.moment-location-search{width:100%;min-height:40px;box-sizing:border-box;padding:8px 10px;border:1px solid #e6e6e6;border-radius:9px;outline:0;font:inherit;font-size:13px}.moment-location-search-row button,.moment-location-confirm{min-height:38px;padding:0 12px;border:0;border-radius:9px;color:#fff;background:#788f7e;font:inherit;font-size:12px}.moment-location-confirm{width:100%;margin:9px 0}.moment-location-confirm:disabled{opacity:.55}.moment-location-result{width:100%;padding:10px 0;border:0;border-bottom:1px solid #eee;color:#555;background:#fff;text-align:left;font:inherit;font-size:11px;line-height:1.5}
 .my-profile-card{display:flex;align-items:center;gap:15px;margin:10px 0 25px;padding:17px 16px;border:1px solid #e8ece9;border-radius:22px;background:linear-gradient(145deg,#ffffffed,#f5f8f6e8);box-shadow:0 9px 25px #30483e0b}.my-profile-avatar{width:64px;height:64px;flex:none;display:grid;place-items:center;overflow:hidden;padding:0;border:0;border-radius:50%;color:#779185;background:#e8eeeb;font-size:25px;font-weight:600}.my-profile-avatar img{width:100%;height:100%;object-fit:cover}.my-profile-copy{min-width:0;flex:1}.my-profile-copy strong{display:block;overflow:hidden;color:#3d4943;font-size:17px;font-weight:600;text-overflow:ellipsis;white-space:nowrap}.my-profile-copy p{display:-webkit-box;overflow:hidden;margin:5px 0 0;color:#78827c;font-size:12px;line-height:1.5;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow-wrap:anywhere}.my-profile-copy p.empty-bio{color:#9a9f9b}.my-profile-edit{display:flex;align-items:center;gap:4px;flex:none;padding:8px 0 8px 6px;border:0;color:#648574;background:transparent;font:inherit;font-size:10px;letter-spacing:.02em;cursor:pointer}.my-profile-edit span{font-size:17px;line-height:1}
@@ -4228,7 +4495,7 @@ function dismissFriendRequest(request) {
 .chat-list-empty p{margin:0;color:#2f3440;font-size:15px;font-weight:600}
 .chat-list-empty span{font-size:13px;line-height:1.5}
 .chat-list-empty-actions{display:flex;gap:10px;margin-top:14px}
-.chat-list-empty-actions button{height:36px;padding:0 16px;border:0;border-radius:18px;background:#5278bd;color:#fff;font:inherit;font-size:13px;cursor:pointer}
+.chat-list-empty-actions button{height:36px;padding:0 16px;border:0;border-radius:18px;background:rgba(120,124,132,.14);color:#1c1c1e;font:inherit;font-size:13px;cursor:pointer}
 .chat-list-empty-actions button+button{background:#eef1f5;color:#3c4350}
 
 
@@ -4342,8 +4609,6 @@ function dismissFriendRequest(request) {
 
 /* Conversation surface: scoped design tokens, ready for system and manual day/night modes. */
 .conversation-overlay{--conversation-bg:#eff0f2;--conversation-surface:#eff0f2;--conversation-line:#e3e4e6;--conversation-muted:#85878b;--conversation-ink:#343532;--conversation-accent:#668675;--conversation-accent-soft:#eaf1eb;--conversation-outgoing:#e8f0e8;--conversation-incoming:#fff;--conversation-composer:#eff0f2;background:var(--conversation-bg);color:var(--conversation-ink);transition:background-color .2s,color .2s}
-@media(prefers-color-scheme:dark){.conversation-overlay:not([data-conversation-theme="day"]){--conversation-bg:#191c20;--conversation-surface:#22262b;--conversation-line:#343a40;--conversation-muted:#a0a7ad;--conversation-ink:#edf0f1;--conversation-accent:#a8c8b3;--conversation-accent-soft:#2b3931;--conversation-outgoing:#304139;--conversation-incoming:#272c31;--conversation-composer:#272c31}}
-.conversation-overlay[data-conversation-theme="night"]{--conversation-bg:#191c20;--conversation-surface:#22262b;--conversation-line:#343a40;--conversation-muted:#a0a7ad;--conversation-ink:#edf0f1;--conversation-accent:#a8c8b3;--conversation-accent-soft:#2b3931;--conversation-outgoing:#304139;--conversation-incoming:#272c31;--conversation-composer:#272c31}
 .conversation-page{background:var(--conversation-bg);color:var(--conversation-ink)}
 :deep(.conversation-back){color:var(--conversation-ink)}
 .conversation-header-avatar{width:42px;height:42px;position:relative;flex:none;display:grid;place-items:center;overflow:hidden;border-radius:50%;color:var(--conversation-ink);background:var(--avatar-color);font-size:16px;font-weight:600}
@@ -4351,8 +4616,6 @@ function dismissFriendRequest(request) {
 .conversation-identity-copy{min-width:0;flex:1;display:flex;flex-direction:column;gap:3px}
 :deep(.conversation-title){letter-spacing:0}
 .conversation-subtitle{overflow:hidden;color:var(--conversation-muted);font-size:11px;line-height:1.35;text-overflow:ellipsis;white-space:nowrap}
-:deep(.conversation-theme-toggle){width:36px;height:36px;flex:none;place-items:center;padding:0;border:0;border-radius:50%;color:var(--conversation-ink);background:var(--conversation-accent-soft);cursor:pointer}
-:deep(.conversation-theme-toggle svg){width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
 
 :deep(.conversation-status-button svg),:deep(.conversation-settings svg){width:20px;height:20px}
 
@@ -4369,7 +4632,6 @@ function dismissFriendRequest(request) {
 :deep(.conversation-subtitle-separator){color:#a3a4a8}
 :deep(.conversation-subtitle-emoji){font-size:10px}
 :deep(.conversation-chevron){margin-left:0;color:#696b70;font-size:18px;line-height:10px}
-:deep(.conversation-theme-toggle){display:none!important}
 :deep(.conversation-status-button){width:36px;height:36px;flex:none;display:grid;place-items:center;padding:0;border:0;border-radius:50%;color:#191a1c;background:transparent}
 :deep(.conversation-status-button svg){width:26px;height:26px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
 
@@ -4508,8 +4770,6 @@ function dismissFriendRequest(request) {
 :deep(.quote-compose-preview){border-left-color:var(--conversation-accent)!important;background:var(--conversation-surface)!important;color:var(--conversation-ink)}
 :deep(.quote-compose-preview strong),:deep(.quote-compose-preview>span>span){color:var(--conversation-muted)!important}
 :deep(.quote-compose-preview button){color:var(--conversation-ink)!important;background:var(--conversation-line)!important}
-.conversation-overlay[data-conversation-theme="night"] :deep(.composer-mic.recording){color:#ff7777!important;background:#492d31!important}
-@media(prefers-color-scheme:dark){.conversation-overlay:not([data-conversation-theme="day"]) :deep(.composer-mic.recording){color:#ff8a8a!important;background:#492d31!important}}
 
 :deep(.composer){height:auto!important;min-height:116px!important;flex:none!important;display:flex!important;align-items:stretch!important;margin:0!important;padding:8px 28px max(8px,env(safe-area-inset-bottom))!important;border:0!important;border-radius:0!important;background:transparent!important;backdrop-filter:none!important;-webkit-backdrop-filter:none!important;box-shadow:none!important}
 :deep(.conversation-page){position:relative!important}
@@ -4518,7 +4778,7 @@ function dismissFriendRequest(request) {
 :deep(.composer-entry-row){height:42px!important;min-height:42px!important;flex:none!important;display:flex!important;align-items:center!important;padding:0 14px!important;border:0!important;border-radius:13px!important;background:rgba(255,255,255,.62)!important;backdrop-filter:saturate(180%) blur(20px)!important;-webkit-backdrop-filter:saturate(180%) blur(20px)!important}
 :deep(.composer-entry-row textarea){width:100%!important;min-width:0!important;min-height:30px!important;max-height:34px!important;resize:none!important;overflow:auto!important;margin:0!important;padding:5px 0!important;border:0!important;outline:0!important;color:#17181a!important;background:transparent!important;font:inherit!important;font-size:15px!important;line-height:1.4!important}
 :deep(.composer-toolbar){height:44px!important;min-height:44px!important;display:flex!important;align-items:center!important;justify-content:space-between!important;gap:0!important;padding:0 8px!important}
-:deep(.composer-toolbar .composer-tool){width:40px!important;height:42px!important;flex:none!important;display:grid!important;place-items:center!important;padding:0!important;border:0!important;border-radius:50%!important;color:#252629!important;background:transparent!important;box-shadow:none!important;cursor:pointer!important}
+:deep(.composer-toolbar .composer-tool){width:40px!important;height:42px!important;flex:none!important;display:grid!important;place-items:center!important;padding:0!important;border:0!important;border-radius:50%!important;color:#6b6e75!important;background:transparent!important;box-shadow:none!important;cursor:pointer!important}
 :deep(.composer-toolbar .composer-tool svg){width:27px!important;height:27px!important;fill:none!important;stroke:currentColor!important;stroke-width:1.8!important;stroke-linecap:round!important;stroke-linejoin:round!important}
 :deep(.composer-toolbar .composer-send svg){width:27px!important;height:27px!important;stroke-width:1.8!important}
 :deep(.composer-toolbar .composer-tool:disabled){opacity:1!important;color:#252629!important;cursor:default!important}
@@ -4560,7 +4820,6 @@ function dismissFriendRequest(request) {
 :deep(.message-row.them .quoted-message strong){color:#4b4e53}
 :deep(.message-reaction){border-color:var(--conversation-surface);background:var(--conversation-surface)}
 :deep(.message-row.message-selected .message-bubble){box-shadow:0 0 0 2px var(--conversation-accent)!important}
-.conversation-overlay[data-conversation-theme="night"] :deep(.character-status-card),.conversation-overlay[data-conversation-theme="night"] 
 </style>
 
 <style scoped>
@@ -4579,10 +4838,11 @@ function dismissFriendRequest(request) {
 :deep(.composer-toolbar){padding:0 10px!important}
 :deep(.composer-toolbar .composer-tool){width:38px!important;height:38px!important;border-radius:12px!important;transition:background .15s ease}
 :deep(.composer-toolbar .composer-tool:not(:disabled):hover){background:#f1f2f4!important}
-:deep(.composer-toolbar .composer-tool svg){width:22px!important;height:22px!important;stroke-width:1.6!important;stroke-linecap:round!important;stroke-linejoin:round!important}
+:deep(.composer-toolbar .composer-tool svg){width:25px!important;height:25px!important;stroke-width:1.6!important;stroke-linecap:round!important;stroke-linejoin:round!important}
 :deep(.composer-toolbar .composer-tool:disabled){color:#b4b6ba!important}
 :deep(.composer-toolbar .composer-send){color:#6f7378!important}
 :deep(.composer-toolbar .composer-send:disabled){color:#c4c6ca!important}
+:deep(.composer-toolbar .composer-tool .ph-icon){fill:currentColor!important;stroke:none!important}
 /* 思绪摘要：仿 Claude 应用的思维链弹窗，灰阶、留白、细分隔线。 */
 
 
@@ -4824,6 +5084,8 @@ function dismissFriendRequest(request) {
 .chat-settings-group .history-action-icon{width:26px;height:26px;flex:none;display:grid;place-items:center;border-radius:8px;background:#f3f4f7;color:#6b7078}
 .chat-settings-group .history-action-icon svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
 .chat-settings-group .history-delete-friend-row,.chat-settings-group .history-clear-row,.chat-settings-group .history-restart-row{font-size:13px}
+.chat-settings-page .chat-settings-group{background:transparent!important;box-shadow:none!important;border-radius:0!important;padding:0!important}
+.chat-settings-page .chat-setting-icon,.chat-settings-page .history-action-icon{border-radius:50%!important}
 
 /* 朋友圈设置页：与"我的"页一致的浅白底、白色卡片、同样的阴影与开关 */
 .my-sub-overlay{background:#fafafb}
@@ -4857,4 +5119,297 @@ function dismissFriendRequest(request) {
 /* 群聊：发送者名称紧贴气泡（只影响带群名称的消息堆叠，不影响其他消息间距） */
 .message-content-stack:has(>.group-speaker-name){gap:2px}
 .group-speaker-name{margin:0 0 0 2px;line-height:1.2}
+
+/* 底栏浅白、点击色为灰色；我的页浅白底、去掉白色卡片、元素更小、图标为浅灰半透明圆形 */
+.chat-app,.chat-app.chat-list-home{--bottom-nav-surface:#fdfdfd}
+.chat-app .bottom-nav{background:#fdfdfd}
+.chat-app .bottom-nav button{color:#a3a7ab;-webkit-tap-highlight-color:rgba(120,124,132,.16)}
+.chat-app .bottom-nav button.selected{color:#5f646b}
+.chat-app .bottom-nav button:active{color:#8a8e94}
+.chat-app .bottom-nav button:focus-visible{outline-color:#b5b9bd}
+.chat-app:has(.my-page),.chat-app:has(.my-page)>.chat-content,.chat-app .my-page{background:#fdfdfd;--bottom-nav-surface:#fdfdfd}
+.chat-app .my-page .my-profile{margin:0 0 10px;padding:4px 0;flex-direction:column;justify-content:center;align-items:center;gap:12px}
+.chat-app .my-page .my-profile-avatar{width:64px;height:64px}
+.chat-app .my-page .my-profile strong{font-size:15px}
+.chat-app .my-page .my-list{margin:0 0 10px;padding:0 6px;background:transparent;border:0;border-radius:0;box-shadow:none;backdrop-filter:none;-webkit-backdrop-filter:none}
+.chat-app .my-page .my-row{min-height:44px;padding:7px 2px;gap:10px}
+.chat-app .my-page .my-row-icon{width:28px;height:28px;border-radius:50%;background:rgba(120,124,132,.12);color:#8a8e94;backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px)}
+.chat-app .my-page .my-row-icon svg{width:14px;height:14px}
+.chat-app .my-page .my-row-copy strong{font-size:12px!important;line-height:1.35}
+.chat-app .my-page .my-row-copy small{font-size:10px!important;line-height:1.4}
+.chat-app .my-page .my-switch{width:40px;height:24px}
+.chat-app .my-page .my-switch i{width:20px;height:20px}
+.chat-app .my-page .my-switch.on i{transform:translateX(16px)}
+.chat-app .my-page .my-chevron{font-size:16px}
+
+/* 音效选择弹窗：半透明浅灰底，三个圆角胶囊按钮 */
+.sound-mask{position:fixed;inset:0;z-index:70;display:grid;place-items:center;padding:20px;box-sizing:border-box;background:rgba(0,0,0,.12);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px)}
+.sound-card{width:min(100%,260px);box-sizing:border-box;display:flex;flex-direction:column;gap:8px;padding:16px;border-radius:20px;border:1px solid rgba(255,255,255,.7);background:rgba(255,255,255,.82);backdrop-filter:blur(24px) saturate(160%);-webkit-backdrop-filter:blur(24px) saturate(160%);box-shadow:0 8px 28px rgba(0,0,0,.06)}
+.sound-pill{width:100%;min-height:40px;padding:0 14px;border:0;border-radius:999px;background:rgba(120,124,132,.14);color:#1c1c1e;font:inherit;font-size:13px;cursor:pointer;transition:opacity .2s}
+.sound-pill:active{opacity:.6}
+
+/* 朋友圈设置页：与「我的」页一致，浅白底、去掉白色卡片、图标为浅灰圆形、元素小号 */
+.my-sub-overlay,.my-sub-page{background:#fdfdfd!important}
+.my-sub-header{background:#fdfdfd}
+.my-sub-body{padding:8px 14px 28px!important}
+.my-sub-page .my-sub-list{padding:0 6px!important;border-radius:0!important;background:transparent!important;box-shadow:none!important}
+.my-sub-page .my-sub-list .my-row{min-height:44px!important;padding:7px 2px!important;gap:10px}
+.my-sub-page .my-sub-list .preference-icon{width:28px!important;height:28px!important;border-radius:50%!important;background:rgba(120,124,132,.12)!important;color:#8a8e94!important;backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px)}
+.my-sub-page .my-sub-list .preference-icon svg{width:14px!important;height:14px!important}
+.my-sub-page .my-sub-list .preference-copy strong{font-size:12px!important;line-height:1.35}
+.my-sub-page .my-sub-list .preference-copy small{font-size:10px!important;line-height:1.4}
+.my-sub-page .toggle-pill{width:40px!important;height:24px!important}
+.my-sub-page .toggle-pill i{width:20px!important;height:20px!important;top:2px!important;left:2px!important}
+.my-sub-page .toggle-pill.on i{transform:translateX(16px)!important}
+.my-sub-page .my-sub-list .preference-note{margin:10px 0 6px;padding-left:38px;font-size:10px;line-height:1.6}
+.my-sub-page .moments-interval-control{padding:10px 2px 8px!important;border-bottom:0!important}
+.my-sub-page .visitor-warning-inline{margin:8px 0 10px!important;border:0!important;border-radius:14px!important;background:rgba(120,124,132,.08)!important;box-shadow:none!important}
+
+/* 发布动态弹窗：浅灰半透明磨砂质感，去掉绿色，按钮改为圆角胶囊 */
+.moment-composer-backdrop{background:rgba(0,0,0,.12)!important;backdrop-filter:blur(12px)!important;-webkit-backdrop-filter:blur(12px)!important}
+.moment-composer{border:1px solid rgba(255,255,255,.7)!important;border-radius:20px!important;background:rgba(255,255,255,.82)!important;backdrop-filter:blur(24px) saturate(160%)!important;-webkit-backdrop-filter:blur(24px) saturate(160%)!important;box-shadow:0 8px 28px rgba(0,0,0,.06)!important;color:#1c1c1e}
+.moment-composer header strong{font-size:15px;font-weight:600;color:#1c1c1e}
+.moment-composer header button{min-height:32px!important;padding:0 14px!important;border:0!important;border-radius:999px!important;background:rgba(120,124,132,.14)!important;color:#1c1c1e!important;font:inherit!important;font-size:13px!important;cursor:pointer;transition:opacity .2s}
+.moment-composer header button:active{opacity:.6}
+.moment-composer .moment-publish{background:rgba(120,124,132,.24)!important;color:#1c1c1e!important;font-weight:600!important}
+.moment-composer .moment-publish:disabled{opacity:.45!important;background:rgba(120,124,132,.14)!important}
+.moment-composer textarea{border-radius:14px;background:rgba(255,255,255,.55);padding:10px 12px;box-sizing:border-box;color:#1c1c1e;font-size:14px!important;line-height:1.6}
+.moment-composer-tools .moment-add-image{border-radius:14px!important;background:rgba(120,124,132,.12)!important;color:#8a8e94!important}
+.moment-composer-tools .moment-tool-hint{color:#8e8e93!important;font-size:11px}
+.moment-composer .moment-options{border-top:0!important;border-radius:0!important}
+.moment-composer .moment-option{border-bottom:0!important;min-height:40px!important;color:#1c1c1e!important;font-size:13px!important}
+.moment-composer .moment-option-icon{color:#8a8e94!important}
+.moment-composer .moment-option small{color:#8e8e93!important}
+.moment-composer .moment-option b{color:#c4c7cc!important}
+.moment-composer .moment-option:active{background:rgba(120,124,132,.08)!important}
+
+/* 朋友圈子弹窗（谁可以看、提醒谁看、所在位置、不给谁看）：浅灰半透明磨砂，去掉绿色，按钮为圆角胶囊 */
+.moment-subdialog-backdrop{background:rgba(0,0,0,.12)!important;backdrop-filter:blur(12px)!important;-webkit-backdrop-filter:blur(12px)!important}
+.moments-page .moment-subdialog,.moment-subdialog{border:1px solid rgba(255,255,255,.7)!important;border-radius:20px!important;background:rgba(255,255,255,.82)!important;backdrop-filter:blur(24px) saturate(160%)!important;-webkit-backdrop-filter:blur(24px) saturate(160%)!important;box-shadow:0 8px 28px rgba(0,0,0,.06)!important;color:#1c1c1e}
+.moment-subdialog header{margin-bottom:12px!important}
+.moment-subdialog header strong{font-size:15px;font-weight:600;color:#1c1c1e}
+.moment-subdialog header button{min-height:32px!important;padding:0 14px!important;border:0!important;border-radius:999px!important;background:rgba(120,124,132,.14)!important;color:#1c1c1e!important;font:inherit!important;font-size:13px!important;cursor:pointer;transition:opacity .2s}
+.moment-subdialog header button:active{opacity:.6}
+.moment-subdialog header button:last-child{background:rgba(120,124,132,.24)!important;color:#1c1c1e!important;font-weight:600!important}
+.moment-choice{min-height:44px!important;padding:0 4px!important;border-bottom:0!important;color:#1c1c1e!important;background:transparent!important;font-size:13px!important}
+.moment-choice i{color:#8a8e94!important;font-style:normal}
+.moment-choice:active{background:rgba(120,124,132,.08)!important}
+.moment-picker-tip{color:#8e8e93!important;font-size:11px!important}
+.moment-friend-option{min-height:52px!important;padding:6px 4px!important;border:0!important;background:transparent!important;color:#1c1c1e;font-size:13px!important}
+.moment-friend-option:active{background:rgba(120,124,132,.08)}
+.moment-friend-avatar{width:32px!important;height:32px!important;border:0!important;box-shadow:none!important;background:rgba(120,124,132,.12)!important;color:#8a8e94!important}
+.moment-friend-option input{accent-color:#8a8e94!important}
+.moment-location-search{border:1px solid rgba(120,124,132,.16)!important;border-radius:14px!important;background:rgba(255,255,255,.55)!important;color:#1c1c1e!important;font-size:12px!important}
+.moment-location-search-row button,.moment-location-confirm{border:0!important;border-radius:999px!important;background:rgba(120,124,132,.14)!important;color:#1c1c1e!important;font:inherit!important;font-size:12px!important}
+.moment-location-confirm{width:100%}
+.moment-location-confirm:disabled{opacity:.45!important}
+.moment-location-result{border:0!important;border-bottom:0!important;background:transparent!important;color:#8e8e93!important;font-size:11px!important}
+
+/* 评论弹窗（写评论 / 回复评论）：与发布弹窗一样的浅灰磨砂风格，圆角胶囊按钮，去掉绿色 */
+.moment-comment-dialog-backdrop{background:rgba(0,0,0,.12)!important;backdrop-filter:blur(12px)!important;-webkit-backdrop-filter:blur(12px)!important}
+.moment-comment-dialog{padding:16px!important;border:1px solid rgba(255,255,255,.7)!important;border-radius:20px!important;background:rgba(255,255,255,.82)!important;backdrop-filter:blur(24px) saturate(160%)!important;-webkit-backdrop-filter:blur(24px) saturate(160%)!important;box-shadow:0 8px 28px rgba(0,0,0,.06)!important;color:#1c1c1e}
+.moment-comment-dialog header{margin-bottom:12px!important;font-size:15px!important;font-weight:600!important}
+.moment-comment-dialog header button{width:32px!important;height:32px!important;padding:0!important;border:0!important;border-radius:999px!important;background:rgba(120,124,132,.14)!important;color:#1c1c1e!important;font-size:18px!important;cursor:pointer}
+.moment-comment-dialog header button:active{opacity:.6}
+.moment-comment-dialog-form textarea{min-height:100px!important;border:1px solid rgba(120,124,132,.16)!important;border-radius:14px!important;background:rgba(255,255,255,.55)!important;color:#1c1c1e!important;font-size:14px!important;line-height:1.6!important}
+.moment-comment-dialog-form textarea:focus{box-shadow:none!important;border-color:rgba(120,124,132,.35)!important}
+.moment-comment-dialog-form>button{min-width:72px!important;height:34px!important;border:0!important;border-radius:999px!important;background:rgba(120,124,132,.24)!important;color:#1c1c1e!important;font-size:14px!important;font-weight:600!important;cursor:pointer}
+.moment-comment-dialog-form>button:disabled{background:rgba(120,124,132,.12)!important;color:#8e8e93!important;opacity:.6}
+
+/* 评论区：头像去掉白色边框和阴影；每条评论右侧加垃圾桶删除按钮 */
+.moment-comment .moment-comment-avatar{border:0!important;box-shadow:none!important}
+.moment-comment .moment-comment-delete{flex:none;width:26px;height:26px;margin-left:auto;padding:0!important;display:grid;place-items:center;align-self:flex-start;border:0;border-radius:50%;background:transparent;color:#8e8e93;cursor:pointer}
+.moment-comment .moment-comment-delete:active{background:rgba(120,124,132,.14)}
+
+/* 删除评论弹窗：半透明浅灰磨砂，红色图标，圆角胶囊按钮 */
+.comment-delete-backdrop{position:fixed;inset:0;z-index:97;display:grid;place-items:center;padding:20px;box-sizing:border-box;background:rgba(0,0,0,.12);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif}
+.comment-delete-dialog{width:min(100%,260px);box-sizing:border-box;display:flex;flex-direction:column;align-items:center;gap:8px;padding:20px 18px 16px;border-radius:20px;border:1px solid rgba(255,255,255,.7);background:rgba(255,255,255,.82);backdrop-filter:blur(24px) saturate(160%);-webkit-backdrop-filter:blur(24px) saturate(160%);box-shadow:0 8px 28px rgba(0,0,0,.06);text-align:center;color:#1c1c1e}
+.comment-delete-icon{width:40px;height:40px;display:grid;place-items:center;border-radius:50%;background:rgba(255,59,48,.12);color:#ff3b30;font-size:20px;font-weight:700}
+.comment-delete-dialog h2{margin:4px 0 0;font-size:15px;font-weight:600;color:#1c1c1e}
+.comment-delete-dialog p{margin:0;font-size:11px;line-height:1.6;color:#8e8e93}
+.comment-delete-dialog footer{display:flex;gap:8px;width:100%;margin-top:8px}
+.comment-delete-dialog footer button{flex:1;min-height:38px;border:0;border-radius:999px;font:inherit;font-size:13px;cursor:pointer;transition:opacity .2s}
+.comment-delete-dialog footer button:active{opacity:.6}
+.comment-delete-cancel{background:rgba(120,124,132,.14);color:#1c1c1e}
+.comment-delete-confirm{background:#ff3b30;color:#fff}
+
+/* 聊天列表：去掉头像上的绿色在线点；未读消息用红色圆点加数字 */
+.avatar .online-dot{display:none!important}
+.chat-list-home .unread-count{min-width:18px;height:18px;padding:0 5px;border-radius:9px;background:#ff3b30;color:#fff;font-size:11px;font-weight:600;line-height:18px;font-style:normal;text-align:center;box-sizing:border-box}
+
+/* 消息页顶栏：去掉「Chat」标题，改为浅白顶栏；左侧我的圆形头像，右侧好友申请、添加好友、更多、返回桌面 */
+.chat-list-bar{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:0 -20px 12px;padding:calc(env(safe-area-inset-top,0px) + 8px) 20px 8px;box-sizing:border-box;background:#fdfdfd}
+/* 聊天列表页：顶栏延伸到 iOS 状态栏区域，去掉页面顶部的安全区留白和内容区上边距 */
+.chat-app.chat-list-home{padding-top:0!important}
+.chat-app.chat-list-home>.chat-content{padding-top:0!important}
+.chat-list-avatar{width:36px;height:36px;flex:none;display:grid;place-items:center;overflow:hidden;padding:0;border:0;border-radius:50%;background:#e5e5ea;color:#555860;font-size:14px;font-weight:600;cursor:pointer}
+.chat-list-avatar img{width:100%;height:100%;object-fit:cover;display:block}
+.chat-list-bar-actions{display:flex;align-items:center;gap:4px;position:relative}
+.chat-list-bar-btn{position:relative;width:34px;height:34px;display:grid;place-items:center;padding:0;border:0;border-radius:50%;background:rgba(120,124,132,.1);color:#44464a;cursor:pointer;transition:background .2s ease}
+.chat-list-bar-btn:hover{background:rgba(120,124,132,.16)}
+.chat-list-bar-btn:active{background:rgba(120,124,132,.22);transform:scale(.94)}
+.chat-list-bar-btn svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.chat-list-bar-btn b{position:absolute;top:-2px;right:-3px;min-width:15px;height:15px;padding:0 4px;border-radius:8px;background:#ff3b30;color:#fff;font-size:10px;line-height:15px;text-align:center}
+.chat-list-add-wrap{position:relative}
+.chat-list-add-wrap .chat-list-menu{top:40px;right:0}
+
+/* 添加好友页与好友主页：浅白底，圆角胶囊搜索框，好友列表无分隔线，主页添加按钮为浅灰胶囊 */
+.friend-search-overlay{background:#fdfdfd!important;backdrop-filter:none!important;-webkit-backdrop-filter:none!important}
+.friend-search-page,.friend-profile-page{background:#fdfdfd!important;color:#1c1c1e!important}
+.friend-search-header{background:#fdfdfd!important;border:0!important;box-shadow:none!important;backdrop-filter:none!important;-webkit-backdrop-filter:none!important}
+.friend-search-header h2{color:#1c1c1e!important;font-size:15px!important;font-weight:600!important}
+.friend-search-page .friend-search-input{height:36px!important;margin-top:12px!important;padding:0 14px!important;border:0!important;border-radius:999px!important;background:rgba(120,124,132,.1)!important;box-shadow:none!important}
+.friend-search-page .friend-search-input:focus-within{background:rgba(120,124,132,.16)!important;box-shadow:none!important}
+.friend-search-page .friend-search-input input{font-size:13px!important;color:#1c1c1e!important}
+.friend-search-page .friend-search-input svg{stroke:#8a8e94!important}
+.friend-search-results{border:0!important;box-shadow:none!important;background:transparent!important}
+.friend-search-row,.friend-search-page .friend-search-row{min-height:0!important;padding:8px 4px!important;margin:0!important;border:0!important;border-bottom:0!important;border-radius:0!important;background:transparent!important;box-shadow:none!important}
+.friend-search-row:active{background:rgba(120,124,132,.08)!important}
+.friend-search-avatar{width:36px!important;height:36px!important;background-color:#e5e5ea!important;color:#555860!important;box-shadow:none!important;border:0!important}
+.friend-search-copy strong{font-size:13px!important;color:#1c1c1e!important}
+.friend-search-copy small{font-size:10px!important;color:#8e8e93!important}
+.friend-search-arrow{color:#c4c7cc!important}
+.friend-search-empty{font-size:11px!important;color:#8e8e93!important}
+.friend-profile-page .friend-profile-avatar{box-shadow:none!important}
+/* 好友主页顶部：顶栏背景透明，返回按钮为深灰；去掉头像后面的彩色背景图，顶部空白收窄 */
+.friend-profile-page .friend-search-header{background:transparent!important;backdrop-filter:none!important;-webkit-backdrop-filter:none!important}
+.friend-profile-page .friend-search-header button{color:#3c3c43!important;text-shadow:none!important}
+.friend-profile-page .friend-profile-cover{background:transparent!important;background-image:none!important;height:calc(env(safe-area-inset-top,0px) + 56px)!important;margin:0!important;padding:0!important}
+.friend-profile-page .friend-profile-main{margin-top:8px!important}
+.friend-profile-page .friend-add-button{min-width:0!important;height:34px!important;margin-top:12px!important;padding:0 20px!important;border:0!important;border-radius:999px!important;background:rgba(120,124,132,.14)!important;color:#1c1c1e!important;font:inherit!important;font-size:13px!important;font-weight:600!important;cursor:pointer}
+.friend-profile-page .friend-add-button:active{opacity:.6}
+.friend-profile-page .friend-add-button:disabled{color:#8e8e93!important;background:rgba(120,124,132,.08)!important}
+
+/* 好友申请：居中的半透明浅灰大弹窗，去掉底部抽屉和分隔线，按钮为圆角胶囊 */
+.friend-request-mask{align-items:center!important;padding:20px;box-sizing:border-box;background:rgba(0,0,0,.12)!important;backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px)}
+.friend-request-sheet{width:min(100%,380px)!important;max-width:380px!important;max-height:min(78vh,640px)!important;padding:20px 18px 18px!important;border:1px solid rgba(255,255,255,.7);border-radius:24px!important;background:rgba(255,255,255,.82)!important;backdrop-filter:blur(24px) saturate(160%);-webkit-backdrop-filter:blur(24px) saturate(160%);box-shadow:0 8px 28px rgba(0,0,0,.06)!important;animation:none!important;color:#1c1c1e}
+.friend-request-grabber{display:none!important}
+.friend-request-sheet header{margin-bottom:12px!important}
+.friend-request-sheet h2{font-size:16px!important;font-weight:600!important;color:#1c1c1e}
+.friend-request-close{width:30px!important;height:30px!important;border-radius:999px;background:rgba(120,124,132,.14);color:#1c1c1e!important}
+.friend-request-empty{font-size:12px!important;color:#8e8e93!important;padding:24px 0!important}
+.friend-request-list li{border-bottom:0!important;padding:8px 0!important;gap:10px!important}
+.friend-request-avatar{width:36px!important;height:36px!important;background:rgba(120,124,132,.12)!important;color:#555860!important}
+.friend-request-copy strong{font-size:13px!important}
+.friend-request-copy small{font-size:11px!important}
+.friend-request-ignore,.friend-request-accept{height:28px!important;padding:0 12px!important;border:0!important;border-radius:999px!important;font-size:12px!important;font-weight:600!important;cursor:pointer}
+.friend-request-ignore{background:rgba(120,124,132,.14)!important;color:#1c1c1e!important}
+.friend-request-accept{background:rgba(120,124,132,.24)!important;color:#1c1c1e!important}
+.friend-request-ignore:active,.friend-request-accept:active{opacity:.6}
+
+/* 朋友圈页面背景：由灰色改为更白的浅白，顶栏和底栏跟随同一颜色 */
+.chat-app:has(>.chat-content>.moments-page){--moments-surface-rgb:252 252 252}
+.chat-app .moments-page{background:#fcfcfc!important}
+.chat-app .moments-topbar{background:transparent!important}
+
+/* 去掉弹窗的背景阴暗和模糊：写评论、回复、发布动态、谁可以看、提醒谁看、所在位置、不给谁看 */
+.moment-composer-backdrop,.moment-subdialog-backdrop,.moment-comment-dialog-backdrop{background:transparent!important;backdrop-filter:none!important;-webkit-backdrop-filter:none!important}
+
+/* 删除动态弹窗：与评论删除弹窗一致，半透明浅灰磨砂，无阴暗背景，圆角胶囊按钮 */
+.moment-delete-backdrop{position:fixed;inset:0;z-index:98;display:grid;place-items:center;padding:20px;box-sizing:border-box;background:transparent!important;backdrop-filter:none!important;-webkit-backdrop-filter:none!important;font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif}
+.moment-delete-dialog{width:min(100%,260px);box-sizing:border-box;display:flex;flex-direction:column;align-items:center;gap:8px;padding:20px 18px 16px;border:1px solid rgba(255,255,255,.7);border-radius:20px;background:rgba(255,255,255,.82);backdrop-filter:blur(24px) saturate(160%);-webkit-backdrop-filter:blur(24px) saturate(160%);box-shadow:0 8px 28px rgba(0,0,0,.06);text-align:center;color:#1c1c1e}
+.moment-delete-icon{width:40px;height:40px;display:grid;place-items:center;margin:0;border-radius:50%;background:rgba(255,59,48,.12);color:#ff3b30;font-size:20px;line-height:1}
+.moment-delete-dialog h2{margin:4px 0 0;padding:0;font-size:15px;font-weight:600;color:#1c1c1e}
+.moment-delete-dialog p{margin:0;padding:0;font-size:11px;line-height:1.6;color:#8e8e93}
+.moment-delete-dialog footer{display:flex;gap:8px;width:100%;margin:8px 0 0;border-top:0}
+.moment-delete-dialog footer button{flex:1;min-height:38px;padding:0;border:0;border-radius:999px;font:inherit;font-size:13px;background:none;cursor:pointer;transition:opacity .2s}
+.moment-delete-dialog footer button:active{opacity:.6;background:none}
+.moment-delete-cancel{background:rgba(120,124,132,.14)!important;color:#1c1c1e!important}
+.moment-delete-confirm{background:#ff3b30!important;color:#fff!important;font-weight:600!important;border-left:0!important}
+
+/* 朋友圈点赞列表：去掉卡片底和圆角，文字灰色；点赞爱心（列表前和动作栏）改为浅红色 */
+.moment-likes-inline{background:transparent!important;padding:0!important;border-radius:0!important;color:#8e8e93!important}
+.moment-likes-heart{color:#f4a0a0!important}
+.moment-heart.liked{color:#f4a0a0!important}
+/* 朋友圈编辑按钮：文字改为铅笔图标 */
+.moment-manage .moment-edit-button{width:28px;height:28px;padding:0;border-radius:50%;display:grid;place-items:center;color:#8e8e93}
+
+/* 朋友圈动态正文字号加大：原先 12.5px，改为 15px，行距保持舒展 */
+.chat-app .moment-body p{font-size:15px!important;line-height:1.55!important;color:#1c1c1e}
+
+/* 人设配置页：邮票风格去掉，改为浅灰平面列表，每行一个人设，小号圆角胶囊行 */
+.persona-binding-overlay{background:#fdfdfd!important}
+.persona-binding-page{background:#fdfdfd!important;padding:0 14px calc(env(safe-area-inset-bottom) + 16px)!important}
+.persona-binding-header>button{width:36px!important;height:36px!important;margin-left:0!important;border-radius:50%!important;background:rgba(120,124,132,.12)!important;color:#1c1c1e!important;font-size:22px!important;box-shadow:none!important}
+.persona-binding-content{height:auto!important;flex:none!important;width:100%!important;justify-content:flex-start!important;align-items:stretch!important;padding-top:calc(env(safe-area-inset-top) + 66px)}
+.persona-binding-intro{margin:0 4px 10px!important;font-size:11px!important;letter-spacing:0!important;text-transform:none!important;color:#8e8e93!important}
+.persona-list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px}
+.persona-row{width:100%;min-height:48px;display:flex;align-items:center;gap:10px;padding:6px 12px 6px 6px;box-sizing:border-box;border:0;border-radius:999px;background:rgba(120,124,132,.08);color:#1c1c1e;font:inherit;text-align:left;cursor:pointer;transition:background .2s ease}
+.persona-row:hover{background:rgba(120,124,132,.12)}
+.persona-row:active,.persona-row.selected{background:rgba(120,124,132,.18)}
+.persona-row:focus-visible{outline:2px solid #b5b9bd;outline-offset:2px}
+.persona-row-avatar{width:36px;height:36px;flex:none;display:grid;place-items:center;overflow:hidden;border-radius:50%;background:#e5e5ea;color:#555860;font-size:14px;font-weight:600}
+.persona-row-avatar img{width:100%;height:100%;object-fit:cover;display:block}
+.persona-row-name{min-width:0;flex:1;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;font-size:13px;font-weight:500}
+.persona-row-check{flex:none;margin-right:6px;color:#8a8e94;font-size:13px;font-weight:600}
+.persona-list-empty{margin:12px 4px;font-size:11px;color:#8e8e93}
+
+/* 聊天设置弹窗统一风格：无背景遮罩，半透明浅白卡片，居中图标，圆角胶囊按钮 */
+.chat-setting-editor-overlay,.history-confirm-overlay,.lorebook-picker-overlay,.friend-delete-mask{background:transparent!important;backdrop-filter:none!important;-webkit-backdrop-filter:none!important}
+.chat-setting-editor-card,.history-confirm-dialog,.lorebook-picker,.friend-delete-sheet{box-sizing:border-box!important;width:min(100%,340px)!important;height:auto!important;max-height:calc(100dvh - 48px)!important;overflow:visible!important;display:flex!important;flex-direction:column!important;align-items:center!important;padding:26px 22px 20px!important;border:1px solid rgba(255,255,255,.8)!important;border-radius:26px!important;background:rgba(255,255,255,.84)!important;-webkit-backdrop-filter:blur(20px)!important;backdrop-filter:blur(20px)!important;box-shadow:0 10px 30px rgba(60,64,72,.1)!important;color:#1c1c1e!important;text-align:center!important}
+.dialog-glyph{width:52px!important;height:52px!important;flex:none!important;display:grid!important;place-items:center!important;margin:0 0 14px!important;border-radius:50%!important;background:rgba(120,124,132,.14)!important;color:#5d6269!important}
+.dialog-glyph-danger{background:rgba(229,72,77,.12)!important;color:#e5484d!important}
+.chat-setting-editor-card h3,.history-confirm-dialog h3,.friend-delete-sheet h2,.lorebook-picker header strong{margin:0 0 8px!important;padding:0!important;font-size:16px!important;font-weight:600!important;color:#1c1c1e!important;text-align:center!important}
+.history-confirm-dialog p,.friend-delete-sheet p,.lorebook-picker>p{max-width:260px!important;margin:0 0 4px!important;padding:0!important;color:#8e8e93!important;font-size:13px!important;line-height:1.55!important;text-align:center!important}
+.lorebook-picker header{position:relative!important;display:block!important;width:100%!important;margin:0 0 6px!important}
+.lorebook-picker header button{position:absolute!important;top:-8px!important;right:-6px!important;width:30px!important;height:30px!important;border:0!important;border-radius:50%!important;background:rgba(120,124,132,.14)!important;color:#5d6269!important;font-size:18px!important;line-height:1!important;cursor:pointer!important}
+.chat-setting-editor-field{width:100%!important;display:flex!important;flex-direction:column!important;align-items:stretch!important;gap:8px!important;color:#8e8e93!important;font-size:12px!important;text-align:left!important}
+.chat-setting-editor-card .city-mapping-fields{width:100%;min-width:0;margin:0 0 14px;padding:0;border:0;display:grid;gap:10px}
+.chat-setting-editor-card .city-mapping-fields legend{padding:0;margin:0 0 2px;font-size:13px;font-weight:600;color:#424348}
+.chat-setting-editor-card .city-mapping-hint{margin:2px 0 0;font-size:12px;line-height:1.6;color:#8e8e93}
+.chat-setting-editor-field input{width:100%!important;height:44px!important;box-sizing:border-box!important;padding:0 18px!important;border:0!important;border-radius:999px!important;outline:none!important;background:rgba(120,124,132,.12)!important;color:#1c1c1e!important;font:inherit!important;font-size:14px!important;box-shadow:none!important}
+.chat-setting-editor-field input:focus{background:rgba(120,124,132,.18)!important;box-shadow:none!important}
+.chat-setting-quality-options{width:100%!important;display:grid!important;gap:8px!important}
+.chat-setting-quality-option{width:100%!important;display:flex!important;align-items:center!important;justify-content:space-between!important;padding:11px 18px!important;border:0!important;border-radius:18px!important;background:rgba(120,124,132,.1)!important;color:#1c1c1e!important;box-shadow:none!important;text-align:left!important;cursor:pointer!important}
+.chat-setting-quality-option.is-selected{background:rgba(120,124,132,.2)!important}
+.chat-setting-quality-option strong{font-size:14px!important;font-weight:600!important;color:#1c1c1e!important}
+.chat-setting-quality-option small{color:#8e8e93!important;font-size:11px!important}
+.chat-setting-quality-option i{color:#5d6269!important;font-style:normal!important;font-size:15px!important}
+.lorebook-picker-list{width:100%!important;display:flex!important;flex-direction:column!important;gap:8px!important}
+.lorebook-picker-row{min-height:44px!important;padding:0 18px!important;border-radius:999px!important;background:rgba(120,124,132,.1)!important;font-size:14px!important;color:#1c1c1e!important;text-align:left!important}
+.lorebook-picker-row input{accent-color:#5d6269!important}
+.lorebook-picker-empty{text-align:center!important;color:#8e8e93!important;font-size:13px!important}
+.chat-setting-editor-card footer,.history-confirm-dialog footer,.friend-delete-actions{width:100%!important;display:flex!important;justify-content:center!important;gap:10px!important;margin:18px 0 0!important;padding:0!important;border:0!important}
+.chat-setting-editor-card footer button,.history-confirm-dialog footer button,.friend-delete-actions button{flex:1!important;min-width:0!important;height:42px!important;padding:0 14px!important;border:0!important;border-radius:999px!important;background:rgba(120,124,132,.14)!important;color:#1c1c1e!important;font:inherit!important;font-size:14px!important;font-weight:500!important;box-shadow:none!important;cursor:pointer!important}
+.chat-setting-editor-card footer button[type=submit]{background:rgba(120,124,132,.24)!important;font-weight:600!important}
+.history-confirm-dialog footer button.history-confirm-delete,.friend-delete-ok{background:#e5484d!important;color:#fff!important;font-weight:600!important}
+.friend-delete-cancel{color:#1c1c1e!important;border-left:0!important}
+.friend-delete-ok{border-left:0!important}
+
+/* 聊天外观：头像形状（圆形 / 圆角方形） */
+.conversation-overlay.avatar-rounded :deep(.tiny-avatar){border-radius:12px!important;overflow:hidden!important}
+/* 聊天外观：圆角气泡。四个角统一为 12px，约为单行气泡高度的三成。 */
+.conversation-overlay.bubble-rounded :deep(.message-row .message-bubble){border-radius:12px!important}
+/* 聊天外观：我方气泡颜色，只改 me 一侧的文字气泡和语音条，对方气泡不受影响。 */
+.conversation-overlay :deep(.message-row.me .message-bubble){background:var(--my-bubble-bg)!important;color:var(--my-bubble-fg)!important}
+.conversation-overlay :deep(.message-row.me .voice-bubble){background:var(--my-bubble-bg);color:var(--my-bubble-fg)}
+.conversation-overlay :deep(.message-row.me .voice-bubble .voice-play-button){color:var(--my-bubble-fg)}
+.conversation-overlay :deep(.message-row.me .voice-bubble .voice-wave){color:var(--my-bubble-sub)}
+/* 角色状态：全屏磨砂玻璃弹窗，字段以卡片列出，好感与在意程度用电池条显示。 */
+.status-glass-overlay{position:fixed;inset:0;z-index:120;display:flex;align-items:center;justify-content:center;padding:0;background:rgba(255,255,255,.28);backdrop-filter:blur(28px) saturate(1.4);-webkit-backdrop-filter:blur(28px) saturate(1.4);animation:status-glass-in .22s ease-out}
+.status-glass-panel{width:100%;height:100%;box-sizing:border-box;display:flex;flex-direction:column;padding:calc(env(safe-area-inset-top) + 20px) 22px calc(env(safe-area-inset-bottom) + 24px);color:#1d1d1f;overflow:hidden}
+.status-glass-head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:24px}
+.status-glass-who{display:flex;align-items:center;gap:12px;min-width:0}
+.status-glass-avatar{width:52px;height:52px;flex:none;display:grid;place-items:center;overflow:hidden;border-radius:16px;background:var(--avatar-color,#b9a58b);color:#fff;font-size:20px;font-weight:600;box-shadow:0 0 0 1px rgba(255,255,255,.5) inset}
+.status-glass-avatar img{width:100%;height:100%;object-fit:cover}
+.status-glass-who h2{margin:0;font-size:17px;font-weight:600;letter-spacing:.01em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.status-glass-who p{margin:3px 0 0;font-size:12px;color:#6e6e73}
+.status-glass-close{width:36px;height:36px;flex:none;display:grid;place-items:center;padding:0;border:1px solid rgba(255,255,255,.55);border-radius:50%;background:rgba(255,255,255,.4);color:#1d1d1f;cursor:pointer;transition:background .18s ease,transform .18s ease}
+.status-glass-close:hover{background:rgba(255,255,255,.7)}
+.status-glass-close:active{transform:scale(.94)}
+.status-glass-close svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.status-glass-body{flex:1;min-height:0;overflow-y:auto;display:grid;gap:12px;align-content:start;padding-bottom:12px}
+.status-glass-item{display:grid;gap:8px;padding:14px 16px;border:1px solid rgba(255,255,255,.6);border-radius:18px;background:rgba(255,255,255,.42);box-shadow:0 1px 0 rgba(255,255,255,.5) inset}
+.status-glass-label{font-size:11px;letter-spacing:.06em;color:#6e6e73}
+.status-glass-text{margin:0;font-size:15px;line-height:1.65;color:#1d1d1f;overflow-wrap:anywhere}
+.status-glass-item.is-quote .status-glass-text{font-size:16px;font-style:normal}
+.status-glass-translation{margin:-4px 0 0;font-size:12px;line-height:1.6;color:#6e6e73}
+.status-glass-item.is-score{display:grid;gap:10px}
+.status-glass-row{display:flex;align-items:baseline;justify-content:space-between;gap:12px}
+.status-battery{display:grid;grid-template-columns:repeat(100,minmax(0,1fr));gap:1px;height:14px;box-sizing:border-box}
+.status-battery-cell{min-width:0;border-radius:1px;background:#d6d6db}
+.status-battery-cell.on{background:#34c759}
+.status-battery-value{min-width:44px;text-align:right;font-size:14px;font-weight:600;font-variant-numeric:tabular-nums;color:#1d1d1f}
+@keyframes status-glass-in{from{opacity:0}to{opacity:1}}
+@media (prefers-reduced-motion:reduce){.status-glass-overlay{animation:none}}
 </style>

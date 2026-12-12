@@ -594,9 +594,9 @@ function cancelGenerate() {
   position: fixed;
   inset: 0;
   z-index: 30;
-  background: #f4f4f6;
-  color: #3c3c43;
-  font-family: inherit;
+  background: #000;
+  color: #f2f2f4;
+  font-family: "思源宋体", "Source Han Serif SC", "Noto Serif SC", "Songti SC", serif;
   overflow: hidden;
 }
 
@@ -609,15 +609,15 @@ function cancelGenerate() {
 
 /* 选角色 */
 .pick-main { height: 100%; overflow-y: auto; padding: max(env(safe-area-inset-top), 52px) 20px 24px; box-sizing: border-box; }
-.pick-close { border: 0; background: none; color: #8e8e93; font-size: 30px; line-height: 1; padding: 0; cursor: pointer; }
-.pick-title { margin: 14px 0 16px; font-size: 26px; font-weight: 700; letter-spacing: -.02em; color: #3c3c43; }
+.pick-close { border: 0; background: none; color: #f2f2f4; font: inherit; font-size: 30px; line-height: 1; padding: 0; cursor: pointer; }
+.pick-title { margin: 14px 0 16px; font-size: 26px; font-weight: 700; letter-spacing: -.02em; color: #f2f2f4; }
 .pick-empty { color: #8e8e93; font-size: 14px; }
 .pick-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 20px 12px; }
-.pick-card { display: flex; flex-direction: column; align-items: center; gap: 8px; border: 0; background: none; font: inherit; cursor: pointer; }
-.pick-avatar { width: 76px; height: 76px; border-radius: 50%; overflow: hidden; background: #fff; display: grid; place-items: center; box-shadow: 0 2px 10px rgba(0, 0, 0, .08); }
+.pick-card { display: flex; flex-direction: column; align-items: center; gap: 8px; border: 0; background: none; font: inherit; color: inherit; cursor: pointer; }
+.pick-avatar { width: 76px; height: 76px; border-radius: 0; overflow: hidden; background: #1c1c1e; display: grid; place-items: center; }
 .pick-avatar img { width: 100%; height: 100%; object-fit: cover; }
-.pick-initial { font-size: 24px; color: #6e6e73; }
-.pick-name { font-size: 13px; color: #3c3c43; max-width: 96px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pick-initial { font-size: 24px; color: #aeaeb2; }
+.pick-name { font-size: 13px; color: #f2f2f4; max-width: 96px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 .device { position: relative; height: 100%; display: flex; flex-direction: column; }
 

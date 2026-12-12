@@ -79,29 +79,27 @@ function nameOf(id) {
 <template>
   <div class="wa-page" role="dialog" aria-modal="true" aria-label="世界档案">
     <header class="wa-top">
-      <button type="button" class="wa-icon-btn" aria-label="关闭" @click="emit('close')"><ChevronLeft :size="22" :stroke-width="1.8" /></button>
+      <button type="button" class="wa-icon-btn" aria-label="关闭" @click="emit('close')"><ChevronLeft :size="16" :stroke-width="1.8" /></button>
       <div class="wa-title">
-        <h2>WORLD ARCHIVE</h2>
-        <p>世界 · 档案</p>
+        <h2>世界</h2>
       </div>
-      <button type="button" class="wa-icon-btn" aria-label="新建世界" @click="startNew"><Plus :size="20" :stroke-width="1.8" /></button>
+      <button type="button" class="wa-icon-btn" aria-label="新建世界" @click="startNew"><Plus :size="16" :stroke-width="1.8" /></button>
     </header>
 
     <div class="wa-body">
       <section class="wa-block">
-        <div class="wa-block-head"><span>01</span><h3>世界索引</h3></div>
+        <div class="wa-block-head"><h3>世界索引</h3></div>
         <div class="wa-index">
-          <button v-for="(w, i) in worldData.worlds" :key="w.id" type="button" class="wa-row" :class="{ on: w.id === selectedWorldId }" @click="selectWorld(w.id)">
-            <small>{{ String(i + 1).padStart(2, '0') }}</small>
+          <button v-for="w in worldData.worlds" :key="w.id" type="button" class="wa-row" :class="{ on: w.id === selectedWorldId }" @click="selectWorld(w.id)">
             <strong>{{ w.name }}</strong>
             <em>{{ characters.filter((c) => c.worldId === w.id).length }} 人</em>
           </button>
-          <button type="button" class="wa-row wa-row-new" @click="startNew"><small>+</small><strong>新建世界</strong></button>
+          <button type="button" class="wa-new-pill" @click="startNew">新建世界</button>
         </div>
       </section>
 
       <section class="wa-block">
-        <div class="wa-block-head"><span>02</span><h3>{{ selectedWorld ? '编辑世界' : '新建世界' }}</h3></div>
+        <div class="wa-block-head"><h3>{{ selectedWorld ? '编辑世界' : '新建世界' }}</h3></div>
         <label class="wa-field"><span>世界名字</span><input v-model="draft.name" maxlength="40" placeholder="例如：雾港、2077 新东京" /></label>
         <label class="wa-field"><span>世界观</span><textarea v-model="draft.setting" rows="8" maxlength="2000" placeholder="这个世界的背景、规则、地点、时代……角色都会在这个设定里生活。" /></label>
         <p v-if="error" class="wa-error">{{ error }}</p>
@@ -111,21 +109,25 @@ function nameOf(id) {
         </div>
       </section>
       <section v-if="selectedWorld" class="wa-block">
-        <div class="wa-block-head"><span>03</span><h3>成员</h3></div>
+        <div class="wa-block-head"><h3>成员</h3></div>
         <p class="wa-hint">勾选属于这个世界的角色。不属于任何世界的角色不受影响。</p>
         <ul class="wa-members">
           <li v-for="c in characters" :key="c.id">
             <label :class="{ on: c.worldId === selectedWorldId }">
               <input type="checkbox" :checked="c.worldId === selectedWorldId" @change="toggleMember(c)" />
-              <span class="wa-check" aria-hidden="true"></span>
+              <span class="wa-avatar" :class="{ circle: c.avatarShape === 'circle' }" aria-hidden="true">
+                <img v-if="c.avatar" :src="c.avatar" alt="" draggable="false" />
+                <span v-else>{{ (c.name || '？').slice(0, 1) }}</span>
+              </span>
               <strong>{{ c.name || '未命名' }}</strong>
+              <span class="wa-check" aria-hidden="true"></span>
             </label>
           </li>
         </ul>
       </section>
 
       <section v-if="selectedWorld" class="wa-block">
-        <div class="wa-block-head"><span>04</span><h3>认识关系</h3></div>
+        <div class="wa-block-head"><h3>认识关系</h3></div>
         <p class="wa-hint">选择一个角色认识另一个角色的方式。「单向」只有前者知道后者；「双向」两人都知道对方。</p>
         <p v-if="membersOfSelected.length < 2" class="wa-hint">这个世界里至少要有两个角色，才能设定认识关系。</p>
         <div v-for="a in membersOfSelected" :key="a.id" class="wa-rel-block">
@@ -142,18 +144,19 @@ function nameOf(id) {
       </section>
 
       <section v-if="unassigned.length && !selectedWorld" class="wa-block">
-        <div class="wa-block-head"><span>--</span><h3>未归属的角色</h3></div>
+        <div class="wa-block-head"><h3>未归属的角色</h3></div>
         <p class="wa-hint">{{ unassigned.map((c) => c.name).join('、') }}，选中一个世界后在成员里勾选即可加入。</p>
       </section>
     </div>
 
     <div v-if="confirmDeleteId" class="wa-mask" @click.self="confirmDeleteId = ''">
       <section class="wa-dialog" role="alertdialog" aria-modal="true" aria-labelledby="wa-del-title">
+        <span class="wa-dialog-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0Z"/><path d="M12 9v4"/><path d="M12 17h.01"/></svg></span>
         <h2 id="wa-del-title">删除这个世界？</h2>
         <p>角色不会被删除，只会移出这个世界，它们之间的认识关系也会清除。</p>
         <div class="wa-dialog-btns">
-          <button type="button" @click="confirmDeleteId = ''">取消</button>
-          <button type="button" class="danger" @click="removeWorld(confirmDeleteId)">确认删除</button>
+          <button type="button" class="wa-dialog-cancel" @click="confirmDeleteId = ''">取消</button>
+          <button type="button" class="wa-dialog-ok" @click="removeWorld(confirmDeleteId)">删除</button>
         </div>
       </section>
     </div>
@@ -161,62 +164,72 @@ function nameOf(id) {
 </template>
 
 <style scoped>
-/* 世界档案页：浅灰底、白色圆角卡片、虚线输入框、黑色胶囊按钮，与人物应用的新建和档案页一致。 */
-.wa-page{position:fixed;inset:0;z-index:60;display:flex;flex-direction:column;box-sizing:border-box;padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom);background:#f2f2f7;color:#1c1c1e;font-size:14px;overflow:hidden}
-.wa-top{flex:none;display:grid;grid-template-columns:38px 1fr 38px;align-items:center;gap:8px;padding:14px 16px 8px}
+/* 世界页：无顶部留白，无白色卡片，平面列表，成员带头像，输入文字小号 */
+.wa-page{position:fixed;inset:0;z-index:60;display:flex;flex-direction:column;box-sizing:border-box;padding:0;background:#f4f4f6;color:#1c1c1e;font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif;font-size:11px;overflow:hidden}
+.wa-top{flex:none;display:grid;grid-template-columns:28px 1fr 28px;align-items:center;gap:8px;padding:calc(env(safe-area-inset-top) + 8px) 14px 4px}
 .wa-title{text-align:center}
-.wa-title h2{margin:0;font-size:17px;font-weight:700 !important;letter-spacing:.02em}
-.wa-title p{margin:2px 0 0;font-size:12px;color:#8e8e93}
-.wa-icon-btn{width:38px;height:38px;display:grid;place-items:center;padding:0;border:0;border-radius:50%;background:#fff;color:#1c1c1e;box-shadow:0 1px 2px rgba(0,0,0,.06);cursor:pointer}
+.wa-title h2{margin:0;font-size:13px;font-weight:600;letter-spacing:.01em}
+.wa-icon-btn{width:28px;height:28px;display:grid;place-items:center;padding:0;border:0;border-radius:50%;background:#e8e8ed;color:#3c3c43;cursor:pointer;transition:background .2s ease}
+.wa-icon-btn:hover{background:#dfdfe5}
 .wa-icon-btn:active{transform:scale(.94)}
-.wa-body{flex:1;min-height:0;overflow-y:auto;padding:10px 16px calc(env(safe-area-inset-bottom) + 28px);display:flex;flex-direction:column;gap:14px}
-.wa-block{background:#fff;border-radius:20px;padding:16px;box-shadow:0 1px 2px rgba(0,0,0,.04)}
-.wa-block-head{display:flex;align-items:center;gap:10px;margin-bottom:12px}
-.wa-block-head span{flex:none;min-width:30px;height:22px;display:grid;place-items:center;padding:0 8px;border-radius:6px;background:#2c3440;color:#fff;font-size:11px;letter-spacing:.04em}
-.wa-block-head h3{margin:0;font-size:15px;font-weight:700 !important}
-.wa-index{display:flex;flex-direction:column;gap:6px}
-.wa-row{display:grid;grid-template-columns:30px 1fr auto;align-items:center;gap:8px;min-height:46px;padding:0 14px;border:0;border-radius:14px;background:#f7f7f9;color:#1c1c1e;text-align:left;font:inherit;cursor:pointer}
-.wa-row small{font-size:11px;color:#8e8e93}
-.wa-row strong{font-size:15px;font-weight:600 !important;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.wa-row em{font-style:normal;font-size:12px;color:#8e8e93}
-.wa-row.on{background:#1c1c1e;color:#fff}
-.wa-row.on small,.wa-row.on em{color:#aeaeb2}
-.wa-row-new{grid-template-columns:30px 1fr;background:#fff;border:1.5px dashed #c7c7cc}
-.wa-row-new small{font-size:16px;color:#1c1c1e}
-.wa-field{display:flex;flex-direction:column;gap:6px;margin-bottom:12px}
-.wa-field span{font-size:12px;color:#8e8e93}
-.wa-field input,.wa-field textarea{box-sizing:border-box;width:100%;padding:10px 12px;border:1.5px dashed #c7c7cc;border-radius:12px;background:#f7f7f9;color:#1c1c1e;font:inherit;font-size:15px;line-height:1.6;outline:0}
-.wa-field input{height:44px}
-.wa-field input:focus,.wa-field textarea:focus{border-style:solid;border-color:#1c1c1e;background:#fff}
-.wa-field textarea{resize:vertical;min-height:170px}
+.wa-body{flex:1;min-height:0;overflow-y:auto;padding:4px 14px calc(env(safe-area-inset-bottom) + 24px);display:flex;flex-direction:column;gap:18px;scrollbar-width:none}
+.wa-body::-webkit-scrollbar{display:none}
+.wa-block{padding:0}
+.wa-block-head{margin-bottom:8px}
+.wa-block-head h3{margin:0;font-size:11px;font-weight:600;color:#3c3c43}
+.wa-index{display:flex;flex-direction:column;gap:2px}
+.wa-row{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:30px;padding:0 10px;border:0;border-radius:999px;background:transparent;color:#1c1c1e;text-align:left;font:inherit;cursor:pointer;transition:background .2s ease}
+.wa-row:hover{background:rgba(120,124,132,.08)}
+.wa-row strong{min-width:0;font-size:11px;font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.wa-row em{flex:none;font-style:normal;font-size:10px;color:#8e8e93}
+.wa-row.on{background:rgba(120,140,128,.16)}
+.wa-new-pill{align-self:flex-start;height:28px;margin-top:4px;padding:0 14px;border:0;border-radius:999px;background:rgba(120,140,128,.16);color:#1c1c1e;font:inherit;font-size:11px;font-weight:500;cursor:pointer;transition:background .2s ease}
+.wa-new-pill:hover{background:rgba(120,140,128,.24)}
+.wa-field{display:flex;flex-direction:column;gap:4px;margin-bottom:10px}
+.wa-field span{font-size:10px;color:#8e8e93}
+.wa-field input,.wa-field textarea{box-sizing:border-box;width:100%;padding:0 12px;border:0;border-radius:999px;background:rgba(255,255,255,.7);color:#1c1c1e;font:inherit;font-size:11px;outline:0;transition:background .2s ease}
+.wa-field input{height:30px}
+.wa-field textarea{min-height:110px;padding:8px 12px;border-radius:14px;line-height:1.6;resize:vertical}
+.wa-field input:focus,.wa-field textarea:focus{background:#fff}
+.wa-page .wa-field input,.wa-page .wa-field textarea{font-size:11px!important}
 .wa-field input::placeholder,.wa-field textarea::placeholder{color:#aeaeb2}
-.wa-error{margin:0 0 10px;font-size:12px;color:#ff3b30}
-.wa-actions{display:flex;justify-content:flex-end;gap:10px;margin-top:4px}
-.wa-btn{height:40px;padding:0 20px;border:0;border-radius:999px;background:#1c1c1e;color:#fff;font:inherit;font-size:14px;font-weight:600 !important;cursor:pointer}
-.wa-btn:disabled{opacity:.35;cursor:not-allowed}
-.wa-btn-ghost{background:#f2f2f7;color:#ff3b30}
-.wa-hint{margin:0 0 10px;font-size:12px;line-height:1.6;color:#8e8e93}
-.wa-members{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px}
-.wa-members label{position:relative;display:flex;align-items:center;gap:12px;min-height:46px;padding:0 14px;border-radius:14px;background:#f7f7f9;cursor:pointer}
-.wa-members label.on{background:#fff;box-shadow:inset 0 0 0 1.5px #1c1c1e}
+.wa-error{margin:0 0 8px;font-size:10px;color:#ff3b30}
+.wa-actions{display:flex;justify-content:flex-end;gap:8px;margin-top:4px}
+.wa-btn{height:28px;padding:0 14px;border:0;border-radius:999px;background:rgba(120,140,128,.16);color:#1c1c1e;font:inherit;font-size:11px;font-weight:500;cursor:pointer;transition:background .2s ease}
+.wa-btn:hover{background:rgba(120,140,128,.24)}
+.wa-btn:disabled{opacity:.4;cursor:default}
+.wa-btn-ghost{background:rgba(255,59,48,.08);color:#ff3b30}
+.wa-btn-ghost:hover{background:rgba(255,59,48,.14)}
+.wa-hint{margin:0 0 8px;font-size:10px;line-height:1.6;color:#8e8e93}
+.wa-members{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:2px}
+.wa-members label{position:relative;display:flex;align-items:center;gap:10px;min-height:34px;padding:0 10px;border-radius:999px;cursor:pointer;transition:background .2s ease}
+.wa-members label:hover{background:rgba(120,124,132,.08)}
+.wa-members label.on{background:rgba(120,140,128,.16)}
 .wa-members input{position:absolute;opacity:0;pointer-events:none}
-.wa-members strong{font-size:15px;font-weight:600 !important}
-.wa-check{flex:none;width:20px;height:20px;border-radius:50%;border:1.5px solid #c7c7cc;background:#fff;display:grid;place-items:center}
-.wa-check::after{content:"";width:6px;height:6px;border-radius:50%;background:#fff;opacity:0}
-.wa-members label.on .wa-check{background:#1c1c1e;border-color:#1c1c1e}
+.wa-avatar{flex:none;width:24px;height:24px;display:grid;place-items:center;overflow:hidden;border-radius:7px;background:#e5e5ea;color:#555860;font-size:10px;font-weight:600}
+.wa-avatar.circle{border-radius:50%}
+.wa-avatar img{width:100%;height:100%;object-fit:cover;display:block}
+.wa-members strong{min-width:0;flex:1;font-size:11px;font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.wa-check{flex:none;width:14px;height:14px;border-radius:50%;box-shadow:inset 0 0 0 1px #c7c7cc;display:grid;place-items:center}
+.wa-check::after{content:"";width:5px;height:5px;border-radius:50%;background:#fff;opacity:0}
+.wa-members label.on .wa-check{background:#7a8f82;box-shadow:none}
 .wa-members label.on .wa-check::after{opacity:1}
-.wa-rel-block{margin-bottom:12px}
-.wa-rel-name{margin:0 0 6px;font-size:14px;font-weight:600 !important}
-.wa-rel-row{display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:46px;padding:0 14px;border-radius:14px;background:#f7f7f9;margin-bottom:6px}
-.wa-rel-row span{font-size:14px}
-.wa-rel-row select{font:inherit;font-size:13px;height:32px;padding:0 10px;border:0;border-radius:999px;background:#fff;color:#1c1c1e;box-shadow:0 1px 2px rgba(0,0,0,.06)}
-.wa-mask{position:fixed;inset:0;z-index:70;display:grid;place-items:center;padding:24px;background:rgba(0,0,0,.28)}
-.wa-dialog{width:min(100%,300px);box-sizing:border-box;padding:22px 20px 0;border-radius:22px;background:#fff;text-align:center;overflow:hidden;box-shadow:0 14px 40px rgba(0,0,0,.18)}
-.wa-dialog h2{margin:0 0 6px;font-size:17px;font-weight:600 !important}
-.wa-dialog p{margin:0 0 20px;font-size:13px;line-height:1.5;color:#8e8e93}
-.wa-dialog-btns{display:grid;grid-template-columns:1fr 1fr;margin:0 -20px;border-top:.5px solid #d1d1d6}
-.wa-dialog-btns button{min-height:46px;border:0;background:transparent;font:inherit;font-size:16px;color:#0a84ff;cursor:pointer}
-.wa-dialog-btns button+button{border-left:.5px solid #d1d1d6}
-.wa-dialog-btns button.danger{color:#ff3b30;font-weight:600 !important}
+.wa-rel-block{margin-bottom:10px}
+.wa-rel-name{margin:0 0 4px;font-size:11px;font-weight:600}
+.wa-rel-row{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:30px;padding:0 10px;margin-bottom:2px}
+.wa-rel-row span{min-width:0;font-size:11px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.wa-rel-row select{flex:none;font:inherit;font-size:11px;height:26px;padding:0 10px;border:0;border-radius:999px;background:rgba(255,255,255,.7);color:#1c1c1e;outline:0}
+.wa-mask{position:fixed;inset:0;z-index:70;display:grid;place-items:center;padding:20px;background:rgba(0,0,0,.12);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px)}
+.wa-dialog{width:min(100%,260px);box-sizing:border-box;padding:20px 18px 16px;border-radius:20px;border:1px solid rgba(255,255,255,.7);background:rgba(255,255,255,.82);backdrop-filter:blur(24px) saturate(160%);-webkit-backdrop-filter:blur(24px) saturate(160%);box-shadow:0 8px 28px rgba(0,0,0,.06);text-align:center;font-family:inherit}
+.wa-dialog-icon{width:40px;height:40px;margin:0 auto 10px;display:grid;place-items:center;border-radius:50%;background:rgba(255,59,48,.1);color:#ff3b30}
+.wa-dialog-icon svg{width:20px;height:20px}
+.wa-dialog h2{margin:0 0 4px;font-size:13px;font-weight:600}
+.wa-dialog p{margin:0 0 14px;font-size:11px;line-height:1.5;color:#8e8e93}
+.wa-dialog-btns{display:flex;gap:8px}
+.wa-dialog-btns button{flex:1;height:32px;padding:0;border:0;border-radius:999px;font:inherit;font-size:12px;font-weight:500;cursor:pointer;transition:background .2s ease}
+.wa-dialog-cancel{background:rgba(120,124,132,.14);color:#1c1c1e}
+.wa-dialog-cancel:hover{background:rgba(120,124,132,.22)}
+.wa-dialog-ok{background:#ff3b30;color:#fff}
+.wa-dialog-ok:hover{background:#e6342a}
 @media(max-width:420px){.wa-body{padding-left:12px;padding-right:12px}}
 </style>

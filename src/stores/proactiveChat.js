@@ -8,6 +8,7 @@ import { currentChatId } from './pet'
 import { dockApps } from '@/apps'
 import { splitSentenceReplies } from '@/components/pet/splitReplySentences'
 import tritoneSoundUrl from '@/assets/sounds/qq-tritone.mp3'
+import { LONG_DISTANCE_PROMPT, isLongDistanceOn } from './longDistance'
 
 const SETTINGS_KEY = 'jyos_proactive_settings'
 const CHARACTERS_KEY = 'jyos_characters'
@@ -746,6 +747,7 @@ export async function triggerProactiveMessage({ manual = false } = {}) {
       `【对方（用户）资料】\n${buildUserBlock(activeProfile)}`,
       ...(memoryText ? [`【你们的长期记忆】\n${memoryText}`] : []),
       ...(charSetting.systemInstruction?.trim() ? [`【额外指令】\n${charSetting.systemInstruction.trim()}`] : []),
+      ...(isLongDistanceOn(charSetting) ? [LONG_DISTANCE_PROMPT] : []),
       `【当前现实时间】\n现在是 ${formatFullTime(now)}；${gapText}。`,
       `【主动发消息要求】
 - 像真实聊天一样自然地主动开口：可以是想起对方了、分享自己此刻正在做的小事、关心对方这个时间点在干嘛、或者顺着之前聊过的话题自然延续。
@@ -1017,6 +1019,7 @@ export async function triggerFollowUpMessage({ manual = false, chatId = '' } = {
       `【对方（用户）资料】\n${buildUserBlock(activeProfile)}`,
       ...(memoryText ? [`【你们的长期记忆】\n${memoryText}`] : []),
       ...(charSetting.systemInstruction?.trim() ? [`【额外指令】\n${charSetting.systemInstruction.trim()}`] : []),
+      ...(isLongDistanceOn(charSetting) ? [LONG_DISTANCE_PROMPT] : []),
       `【当前情境】\n现在是 ${formatFullTime(now)}。你们刚才还在聊天，你刚回完消息一小会儿（${leftHint}）。`,
       `【追发要求】
 - 就像真人微信聊天时发完消息见对方没马上回，自己顺手又补了一句：可以是补充刚才没说完的小细节、轻声确认一下、撒娇/吐槽一句“怎么不理人啦”、或者发一句轻松自然的话接住气氛。

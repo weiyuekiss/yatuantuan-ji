@@ -68,6 +68,19 @@ const entries = computed(() => [...lorebook.entries]
   .filter((e) => (openFolder.value ? e.folderId === openFolder.value.id : !folderIdSet.value.has(e.folderId)))
   .sort((a, b) => a.order - b.order))
 const isNew = computed(() => !draft.value?.id || !lorebook.entries.some((e) => e.id === draft.value.id))
+const navTitle = computed(() => {
+  if (view.value !== 'list') return isNew.value ? '新建条目' : '编辑条目'
+  return openFolder.value ? openFolder.value.name : ''
+})
+const backLabel = computed(() => {
+  if (view.value !== 'list') return '返回列表'
+  return openFolder.value ? '返回世界书' : '返回桌面'
+})
+function goBack() {
+  if (view.value !== 'list') return backToList()
+  if (openFolder.value) return closeFolder()
+  emit('close')
+}
 
 function showToast(message) {
   toast.value = message
@@ -231,7 +244,6 @@ onMounted(() => { void loadLorebook() })
   <div class="lb-app" role="dialog" aria-modal="true" aria-label="世界书" @pointermove="onPointerMove" @pointerup="onPointerUp" @pointercancel="onPointerCancel">
     <div v-if="aiLoreOpen" class="lb-ai-mask" @click.self="aiLoreOpen = false">
       <section class="lb-ai-card" role="dialog" aria-modal="true" aria-label="AI 写世界书">
-        <h2>AI 写世界书</h2>
         <p class="lb-ai-hint">说明你想要的内容，可以是世界观，也可以是任何想让角色遵循的资料，比如「活人感的写作规则」「某个城市的日常生活细节」。生成在后台进行，关闭这里也没关系，完成后会弹窗提醒，并自动保存为一条条目。</p>
         <textarea v-model="aiLoreRequest" rows="5" placeholder="想写什么内容？" aria-label="世界书生成要求"></textarea>
         <p v-if="aiLoreError" class="lb-ai-error">{{ aiLoreError }}</p>
@@ -241,16 +253,18 @@ onMounted(() => { void loadLorebook() })
         </footer>
       </section>
     </div>
-    <header class="lb-nav">
-      <button v-if="view === 'list' && !openFolder" type="button" class="lb-glass-btn" aria-label="返回桌面" @click="emit('close')"><ChevronLeft :size="22" :stroke-width="2" /></button>
-      <button v-else-if="view === 'list'" type="button" class="lb-glass-btn" aria-label="返回世界书" @click="closeFolder"><ChevronLeft :size="22" :stroke-width="2" /></button>
-      <button v-else type="button" class="lb-glass-btn" aria-label="返回列表" @click="backToList"><ChevronLeft :size="22" :stroke-width="2" /></button>
-      <span class="lb-nav-title">{{ view === 'list' ? (openFolder ? openFolder.name : '') : (isNew ? '新建条目' : '编辑条目') }}</span>
-      <div v-if="view === 'list'" class="lb-nav-actions">
-        <button type="button" class="lb-glass-btn" aria-label="AI 写世界书" title="AI 写世界书" @click="aiLoreOpen = true; aiLoreError = ''"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l1.8 4.2L18 9l-4.2 1.8L12 15l-1.8-4.2L6 9l4.2-1.8L12 3Z"/><path d="M19 15l.9 2.1L22 18l-2.1.9L19 21l-.9-2.1L16 18l2.1-.9L19 15Z"/></svg></button>
-        <button type="button" class="lb-glass-btn" aria-label="新建条目" @click="openNew"><Plus :size="20" :stroke-width="2" /></button>
+    <header class="lb-top">
+      <div class="lb-capsule lb-capsule-start">
+        <button type="button" class="lb-cap-btn" :aria-label="backLabel" :title="backLabel" @click="goBack"><ChevronLeft :size="18" :stroke-width="2" /></button>
+        <span v-if="navTitle" class="lb-cap-title">{{ navTitle }}</span>
       </div>
-      <button v-else type="button" class="lb-text-btn" :disabled="!draft.name.trim()" @click="save">保存</button>
+      <div v-if="view === 'list'" class="lb-capsule">
+        <button type="button" class="lb-cap-btn" aria-label="AI 写世界书" title="AI 写世界书" @click="aiLoreOpen = true; aiLoreError = ''"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l1.8 4.2L18 9l-4.2 1.8L12 15l-1.8-4.2L6 9l4.2-1.8L12 3Z"/><path d="M19 15l.9 2.1L22 18l-2.1.9L19 21l-.9-2.1L16 18l2.1-.9L19 15Z"/></svg></button>
+        <button type="button" class="lb-cap-btn" aria-label="新建条目" @click="openNew"><Plus :size="18" :stroke-width="2" /></button>
+      </div>
+      <div v-else class="lb-capsule">
+        <button type="button" class="lb-cap-text" :disabled="!draft.name.trim()" @click="save">保存</button>
+      </div>
     </header>
 
     <main v-if="view === 'list'" class="lb-scroll">
@@ -419,23 +433,30 @@ onMounted(() => { void loadLorebook() })
 
 <style scoped>
 /* 世界书：iOS 26 风格。毛玻璃导航、大标题、圆角分组列表、系统蓝与系统红。所有类名带 lb- 前缀。 */
-.lb-app{position:fixed;inset:0;z-index:42;display:flex;flex-direction:column;overflow:hidden;background:#f2f2f7;color:#000;font-family: inherit;-webkit-font-smoothing:antialiased}
-.lb-nav{position:relative;z-index:2;flex:none;display:grid;grid-template-columns:44px 1fr auto;align-items:center;gap:8px;padding:calc(env(safe-area-inset-top) + 10px) 12px 10px;background:rgba(242,242,247,.82);backdrop-filter:blur(20px);-webkit-backdrop-filter:blur(20px);border-bottom:.5px solid rgba(0,0,0,.12)}
-.lb-nav-title{text-align:center;font-size:17px;font-weight:600;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
-.lb-glass-btn{width:36px;height:36px;display:grid;place-items:center;padding:0;border:0;border-radius:50%;background:rgba(255,255,255,.85);box-shadow:0 1px 3px rgba(0,0,0,.08);color:#0a84ff;cursor:pointer}
-.lb-glass-btn:active{transform:scale(.94)}
-.lb-nav-actions{justify-self:end;display:flex;align-items:center;gap:8px}
+.lb-app{position:fixed;inset:0;z-index:42;display:flex;flex-direction:column;overflow:hidden;background:#f0f0f3;color:#1c1c1e;font-family: inherit;-webkit-font-smoothing:antialiased}
+.lb-top{position:relative;z-index:2;flex:none;display:flex;align-items:center;justify-content:space-between;gap:8px;padding:calc(env(safe-area-inset-top) + 10px) 14px 4px;background:transparent}
+.lb-capsule{flex:none;display:inline-flex;align-items:center;gap:2px;height:34px;padding:2px;box-sizing:border-box;border-radius:999px;background:#e8e8ed}
+.lb-capsule-start{flex:1;min-width:0;padding-right:12px}
+.lb-cap-btn{width:30px;height:30px;flex:none;display:grid;place-items:center;padding:0;border:0;border-radius:50%;background:transparent;color:#3a3a3c;cursor:pointer;transition:background .15s,transform .15s}
+.lb-cap-btn:hover{background:rgba(0,0,0,.05)}
+.lb-cap-btn:active{transform:scale(.94)}
+.lb-cap-title{min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;font-size:14px;font-weight:500;color:#3a3a3c}
+.lb-cap-text{height:30px;padding:0 12px;border:0;border-radius:999px;background:transparent;font:inherit;font-size:14px;font-weight:500;color:#3a3a3c;cursor:pointer;transition:background .15s}
+.lb-cap-text:hover{background:rgba(0,0,0,.05)}
+.lb-cap-text:disabled{opacity:.35;cursor:default}
 .lb-ai-mask{position:fixed;inset:0;z-index:50;display:grid;place-items:center;padding:20px;box-sizing:border-box;background:rgba(0,0,0,.35)}
-.lb-ai-card{width:min(100%,360px);box-sizing:border-box;padding:18px;border-radius:16px;background:#fff;color:#000}
-.lb-ai-card h2{margin:0 0 8px;font-size:17px;font-weight:600}
+.lb-ai-card{width:min(100%,360px);box-sizing:border-box;padding:18px;border-radius:22px;background:rgba(236,236,240,.78);backdrop-filter:blur(24px);-webkit-backdrop-filter:blur(24px);color:#1c1c1e}
 .lb-ai-hint{margin:0 0 10px;font-size:13px;line-height:1.6;color:#6e6e73}
-.lb-ai-card textarea{width:100%;box-sizing:border-box;padding:10px;border:1px solid #d1d1d6;border-radius:10px;background:#f7f7f9;font:inherit;font-size:14px;line-height:1.6;resize:none;color:#000}
+.lb-ai-card textarea{width:100%;box-sizing:border-box;padding:10px 12px;border:0;border-radius:12px;background:#fff;font:inherit;font-size:14px;line-height:1.6;resize:none;color:#1c1c1e;outline:0}
 .lb-ai-error{margin:8px 0 0;font-size:13px;color:#d70015}
 .lb-ai-card footer{display:flex;gap:10px;margin-top:14px}
-.lb-ai-card footer button{flex:1;min-height:40px;border:0;border-radius:10px;font:inherit;font-size:15px;cursor:pointer}
-.lb-ai-cancel{background:#e5e5ea;color:#000}
-.lb-ai-go{background:#0a84ff;color:#fff;font-weight:600}
-.lb-ai-go:disabled{opacity:.4;cursor:default}
+.lb-ai-card footer button{flex:1;min-height:40px;border:0;border-radius:999px;font:inherit;font-size:15px;cursor:pointer;transition:background .15s,transform .15s}
+.lb-ai-card footer button:active{transform:scale(.97)}
+.lb-ai-cancel{background:rgba(255,255,255,.7);color:#3a3a3c}
+.lb-ai-cancel:hover{background:rgba(255,255,255,.9)}
+.lb-ai-go{background:rgba(255,255,255,.7);color:#1c1c1e;font-weight:500}
+.lb-ai-go:hover{background:rgba(255,255,255,.9)}
+.lb-ai-go:disabled{opacity:.45;cursor:default}
 .lb-text-btn{justify-self:end;padding:6px 4px;border:0;background:none;font:inherit;font-size:17px;font-weight:600;color:#0a84ff;cursor:pointer}
 .lb-text-btn:disabled{opacity:.35;cursor:default}
 .lb-scroll{flex:1;min-height:0;overflow-y:auto;padding:0 16px calc(env(safe-area-inset-bottom) + 40px);-webkit-overflow-scrolling:touch}
@@ -443,9 +464,8 @@ onMounted(() => { void loadLorebook() })
 .lb-lead{margin:0 4px 16px;font-size:13px;line-height:1.5;color:#8e8e93}
 .lb-section-label{margin:20px 18px 8px;font-size:13px;color:#8e8e93;text-transform:none}
 .lb-footnote{margin:8px 18px 0;font-size:12px;line-height:1.5;color:#8e8e93}
-.lb-group{overflow:hidden;margin:0 0 4px;border-radius:14px;background:#fff;box-shadow:0 .5px 0 rgba(0,0,0,.04)}
-.lb-row{display:flex;align-items:center;gap:12px;width:100%;min-height:52px;padding:10px 14px;box-sizing:border-box;border:0;background:#fff;text-align:left;font:inherit;font-size:17px;color:#000;cursor:default}
-.lb-row+.lb-row,.lb-row-entry+.lb-row-entry{border-top:.5px solid #e2e2e7}
+.lb-group{overflow:hidden;margin:0 0 4px;border-radius:16px;background:#fbfbfc}
+.lb-row{display:flex;align-items:center;gap:12px;width:100%;min-height:50px;padding:10px 14px;box-sizing:border-box;border:0;background:transparent;text-align:left;font:inherit;font-size:16px;color:#1c1c1e;cursor:default}
 .lb-row-main{display:flex;align-items:center;gap:12px;flex:1;min-width:0;min-height:52px;padding:0;border:0;background:transparent;font:inherit;text-align:left;cursor:pointer}
 .lb-row-main:active{opacity:.5}
 .lb-row-entry{padding-right:14px}
@@ -457,58 +477,58 @@ onMounted(() => { void loadLorebook() })
 .lb-row-form{align-items:center}
 .lb-row-multi{align-items:stretch;padding:10px 14px}
 .lb-row-danger{justify-content:center;gap:8px;color:#ff3b30;cursor:pointer}
-.lb-row-danger:active{background:#f2f2f7}
-.lb-input{flex:1;min-width:0;height:36px;padding:0;border:0;outline:0;background:transparent;font:inherit;font-size:17px;color:#000}
+.lb-row-danger:active{background:#f0f0f3}
+.lb-input{flex:1;min-width:0;height:36px;padding:0;border:0;outline:0;background:transparent;font:inherit;font-size:16px;color:#1c1c1e}
 .lb-input::placeholder,.lb-textarea::placeholder,.lb-textarea-short::placeholder{color:#c7c7cc}
-.lb-textarea,.lb-textarea-short{width:100%;box-sizing:border-box;padding:0;border:0;outline:0;background:transparent;font:inherit;font-size:17px;line-height:1.5;color:#000;resize:vertical}
+.lb-textarea,.lb-textarea-short{width:100%;box-sizing:border-box;padding:0;border:0;outline:0;background:transparent;font:inherit;font-size:17px;line-height:1.5;color:#1c1c1e;resize:vertical}
 .lb-textarea{min-height:200px}
 .lb-textarea-short{min-height:44px}
 .lb-textarea-short:disabled{color:#c7c7cc}
-.lb-num{width:88px;height:32px;padding:0 8px;box-sizing:border-box;border:0;border-radius:8px;background:#f2f2f7;font:inherit;font-size:16px;color:#000;text-align:right;outline:0}
+.lb-num{width:88px;height:32px;padding:0 8px;box-sizing:border-box;border:0;border-radius:10px;background:#fff;font:inherit;font-size:15px;color:#1c1c1e;text-align:right;outline:0}
 .lb-num-wide{width:110px}
 .lb-empty{display:flex;flex-direction:column;align-items:center;gap:8px;padding:28px 20px;color:#8e8e93;text-align:center}
 .lb-empty p{margin:0;font-size:14px;line-height:1.5}
 .lb-switch{position:relative;flex:none;width:51px;height:31px;display:inline-block}
 .lb-switch input{position:absolute;inset:0;margin:0;opacity:0;cursor:pointer;z-index:1}
 .lb-switch span{position:absolute;inset:0;border-radius:16px;background:#e9e9eb;transition:background .2s;pointer-events:none}
-.lb-switch span::after{content:"";position:absolute;top:2px;left:2px;width:27px;height:27px;border-radius:50%;background:#fff;box-shadow:0 2px 4px rgba(0,0,0,.2);transition:transform .2s}
+.lb-switch span::after{content:"";position:absolute;top:2px;left:2px;width:27px;height:27px;border-radius:50%;background:#fff;transition:transform .2s}
 .lb-switch input:checked+span{background:#34c759}
 .lb-switch input:checked+span::after{transform:translateX(20px)}
 .lb-error{margin:12px 18px 0;font-size:13px;color:#ff3b30}
 .lb-alert-mask{position:fixed;inset:0;z-index:70;display:grid;place-items:center;padding:24px;background:rgba(0,0,0,.28)}
-.lb-alert{width:min(100%,290px);overflow:hidden;padding:20px 16px 0;border-radius:18px;background:rgba(250,250,252,.97);box-shadow:0 14px 40px rgba(0,0,0,.18);text-align:center;box-sizing:border-box}
+.lb-alert{width:min(100%,290px);overflow:hidden;padding:20px 16px 14px;border-radius:18px;background:#fbfbfc;text-align:center;box-sizing:border-box}
 .lb-alert h2{margin:0 0 6px;font-size:17px;font-weight:600}
 .lb-alert p{margin:0 0 14px;font-size:13px;color:#3c3c43}
-.lb-alert-btns{display:grid;grid-template-columns:1fr 1fr;margin:0 -16px;border-top:.5px solid #d1d1d6}
-.lb-alert-btns button{height:44px;border:0;background:transparent;font:inherit;font-size:17px;color:#0a84ff;cursor:pointer}
-.lb-alert-btns button+button{border-left:.5px solid #d1d1d6}
-.lb-alert-btns button.danger{color:#ff3b30;font-weight:600}
-.lb-toast{position:fixed;left:50%;bottom:calc(env(safe-area-inset-bottom) + 28px);transform:translateX(-50%);z-index:80;padding:10px 16px;border-radius:999px;background:rgba(28,28,30,.88);color:#fff;font-size:14px;white-space:nowrap;backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px)}
+.lb-alert-btns{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:0}
+.lb-alert-btns button{height:40px;border:0;border-radius:12px;background:#f0f0f3;font:inherit;font-size:16px;color:#0a84ff;cursor:pointer}
+.lb-alert-btns button.danger{color:#ff3b30}
+.lb-alert-btns button.danger{font-weight:600}
+.lb-toast{position:fixed;left:50%;bottom:calc(env(safe-area-inset-bottom) + 28px);transform:translateX(-50%);z-index:80;padding:9px 16px;border-radius:999px;background:#3a3a3c;color:#fff;font-size:14px;white-space:nowrap}
 .lb-fade-enter-active,.lb-fade-leave-active{transition:opacity .2s}
 .lb-fade-enter-from,.lb-fade-leave-to{opacity:0}
 /* 文件夹：Windows 10 资源管理器风格。白底网格、黄色文件夹图标、悬停和拖入时浅蓝框。 */
-.lb-folder-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(96px,1fr));gap:2px;margin:0 0 4px;padding:8px;border-radius:14px;background:#fff;font-family: inherit}
-.lb-folder-tile{display:flex;flex-direction:column;align-items:center;gap:4px;min-width:0;padding:8px 4px;border:1px solid transparent;border-radius:3px;background:transparent;font:inherit;color:#000;cursor:pointer}
-.lb-folder-tile:hover{background:rgba(204,232,255,.35);border-color:rgba(153,209,255,.7)}
-.lb-folder-tile.is-drop{background:rgba(204,232,255,.8);border-color:#3399ff}
-.lb-folder-svg{width:52px;height:43px;filter:drop-shadow(0 1px 1px rgba(0,0,0,.15))}
-.lb-folder-new{display:grid;place-items:center;width:52px;height:43px;border:1px dashed #9a9a9e;border-radius:4px;color:#555}
+.lb-folder-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(96px,1fr));gap:2px;margin:0 0 4px;padding:8px;border-radius:16px;background:#fbfbfc;font-family: inherit}
+.lb-folder-tile{display:flex;flex-direction:column;align-items:center;gap:4px;min-width:0;padding:8px 4px;border:0;border-radius:12px;background:transparent;font:inherit;color:#1c1c1e;cursor:pointer;transition:background .15s}
+.lb-folder-tile:hover{background:rgba(0,0,0,.035)}
+.lb-folder-tile.is-drop{background:rgba(10,132,255,.12)}
+.lb-folder-svg{width:52px;height:43px}
+.lb-folder-new{display:grid;place-items:center;width:52px;height:43px;border-radius:12px;background:#f0f0f3;color:#6e6e73}
 .lb-folder-name{max-width:100%;font-size:12px;line-height:1.3;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
 .lb-folder-count{font-size:11px;color:#666}
-.lb-explorer-bar{display:flex;align-items:center;gap:6px;min-height:40px;margin:8px 0 0;padding:4px 8px;border-radius:10px;background:#fff;font-family: inherit;font-size:13px;color:#000}
-.lb-up{display:flex;align-items:center;gap:2px;flex:none;padding:4px 6px;border:1px solid transparent;border-radius:3px;background:transparent;font:inherit;color:#000;cursor:pointer}
-.lb-up:hover{background:rgba(204,232,255,.35)}
-.lb-up.is-drop{background:rgba(204,232,255,.8);border-color:#3399ff}
-.lb-path-sep{color:#777}
+.lb-explorer-bar{display:flex;align-items:center;gap:6px;min-height:40px;margin:8px 0 0;padding:4px 8px;border-radius:14px;background:#fbfbfc;font-family: inherit;font-size:13px;color:#1c1c1e}
+.lb-up{display:flex;align-items:center;gap:2px;flex:none;padding:4px 8px;border:0;border-radius:999px;background:transparent;font:inherit;color:#1c1c1e;cursor:pointer;transition:background .15s}
+.lb-up:hover{background:rgba(0,0,0,.05)}
+.lb-up.is-drop{background:rgba(10,132,255,.12)}
+.lb-path-sep{color:#8e8e93}
 .lb-path-name{min-width:0;font-weight:600;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
 .lb-bar-spacer{flex:1}
-.lb-bar-btn{flex:none;padding:4px 8px;border:1px solid transparent;border-radius:3px;background:transparent;font:inherit;color:#0067c0;cursor:pointer}
-.lb-bar-btn:hover{background:rgba(204,232,255,.35);border-color:rgba(153,209,255,.7)}
-.lb-bar-btn.danger{color:#c42b1c}
+.lb-bar-btn{flex:none;padding:4px 8px;border:0;border-radius:999px;background:transparent;font:inherit;color:#0a84ff;cursor:pointer;transition:background .15s}
+.lb-bar-btn:hover{background:rgba(0,0,0,.05)}
+.lb-bar-btn.danger{color:#ff3b30}
 .lb-folder-hint{margin:8px 18px 0;font-size:12px;line-height:1.5;color:#8e8e93}
 .lb-row-entry{user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;touch-action:none}
 .lb-row-entry.is-dragging{opacity:.4}
-.lb-ghost{position:fixed;z-index:90;max-width:60vw;padding:8px 12px;border-radius:10px;background:rgba(255,255,255,.94);box-shadow:0 6px 18px rgba(0,0,0,.18);font-size:15px;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;pointer-events:none;transform:translate(-50%,-60%)}
-.lb-alert-input{display:block;width:100%;box-sizing:border-box;height:36px;margin:0 0 12px;padding:0 10px;border:1px solid #c6c6c8;border-radius:8px;background:#fff;font:inherit;font-size:16px;outline:0}
+.lb-ghost{position:fixed;z-index:90;max-width:60vw;padding:8px 12px;border-radius:999px;background:#fbfbfc;font-size:14px;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;pointer-events:none;transform:translate(-50%,-60%)}
+.lb-alert-input{display:block;width:100%;box-sizing:border-box;height:38px;margin:0 0 12px;padding:0 12px;border:0;border-radius:10px;background:#fff;font:inherit;font-size:16px;outline:0;color:#1c1c1e}
 .lb-alert .lb-error{margin:0 0 10px}
 </style>

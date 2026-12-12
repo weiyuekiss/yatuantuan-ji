@@ -1,7 +1,7 @@
 <script setup>
 // 桌宠自定义：形象图片、名字、人格、音色、音调、语速，并可以试听
 import { computed, onMounted, onUnmounted, ref } from 'vue'
-import PixelWhiteCat from '@/components/PixelWhiteCat.vue'
+import IceCubePet from '@/components/IceCubePet.vue'
 import {
   petSettings,
   persistPetSettings,
@@ -213,17 +213,17 @@ onUnmounted(() => {
       <span class="ios-page-title">桌宠</span>
     </nav>
 
-    <div class="ios-main ios-group-wrap">
+    <div class="ios-group-wrap">
       <p class="ios-section-label">形象</p>
       <section class="ios-group">
         <div class="ios-field pet-current">
           <span class="pet-image-preview">
             <img v-if="activeImage" :src="activeImage.dataUrl" :alt="`当前形象：${activeImage.name}`" />
-            <PixelWhiteCat v-else class="pet-default" aria-hidden="true" />
+            <IceCubePet v-else class="pet-default" aria-hidden="true" />
           </span>
           <span class="pet-image-actions">
-            <span class="pet-current-name">{{ activeImage ? activeImage.name : '默认白猫' }}</span>
-            <button v-if="activeImage" type="button" class="ios-field-action" @click="useDefaultCat">换回默认白猫</button>
+            <span class="pet-current-name">{{ activeImage ? activeImage.name : '默认小冰块' }}</span>
+            <button v-if="activeImage" type="button" class="ios-field-action" @click="useDefaultCat">换回默认小冰块</button>
           </span>
         </div>
         <div v-if="petSettings.images.length" class="pet-gallery">
@@ -391,7 +391,7 @@ onUnmounted(() => {
 .pet-thumb-pick img { width: 100%; height: 100%; object-fit: contain; display: block; }
 .pet-thumb-name { max-width: 76px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11px; color: #8e8e93; }
 .pet-thumb-del { border: 0; background: none; color: #ff3b30; font-size: 12px; cursor: pointer; }
-.pet-style { min-height: 80px; font-size: 14px; }
+.pet-style { min-height: 80px; font-size: 12px; }
 .pet-request { min-height: 84px; }
 .pet-style-actions { display: flex; flex-direction: column; gap: 10px; }
 .pet-draw-group { margin-top: 10px; }

@@ -33,7 +33,7 @@ export const petSettings = reactive({
   rate: 1.05,
   // 已保存的形象列表，每项 { id, name, dataUrl, createdAt }
   images: [],
-  // 当前使用的形象 id，空字符串时显示默认白猫
+  // 当前使用的形象 id，空字符串时显示默认小冰块
   activeImageId: '',
   // 画图：使用哪个 API 预设、哪个模型、默认风格提示词
   imageApiPresetId: '',
@@ -120,7 +120,7 @@ export function addPetImage(dataUrl, name) {
   return id
 }
 
-// 删除形象；如果删的是当前形象，就切到列表里的第一张，列表空了则回到默认白猫
+// 删除形象；如果删的是当前形象，就切到列表里的第一张，列表空了则回到默认小冰块
 export function removePetImage(id) {
   const index = petSettings.images.findIndex((item) => item.id === id)
   if (index === -1) return

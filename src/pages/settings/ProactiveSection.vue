@@ -280,7 +280,7 @@ onMounted(() => {
       <span class="ios-page-title">主动发消息</span>
     </nav>
 
-    <div class="ios-main ios-group-wrap">
+    <div class="ios-group-wrap">
       <!-- PWA 与通知前提提示 -->
       <div class="proactive-banner" :class="{ 'is-ready': isPwaInstalled }">
         <div class="proactive-banner-head">

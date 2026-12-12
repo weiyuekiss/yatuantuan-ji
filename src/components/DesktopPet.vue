@@ -1,7 +1,7 @@
 <script setup>
-// 全局桌宠：白猫半身收在屏幕边，点击弹出快捷面板，可以用所选 API 预设对话
+// 全局桌宠：小冰块收在屏幕边，点击弹出快捷面板，可以用所选 API 预设对话
 import { computed, nextTick, onMounted, onUnmounted, ref } from 'vue'
-import PixelWhiteCat from '@/components/PixelWhiteCat.vue'
+import IceCubePet from '@/components/IceCubePet.vue'
 import { petSettings, currentChatId, loadPetSettings, persistPetSettings } from '@/stores/pet'
 import { apiSettings, profileSettings, persistApiSettings, selectUserProfile, getCurrentPreset } from '@/stores/settings'
 import { openApp } from '@/stores/desktop'
@@ -111,7 +111,7 @@ function ensurePosition() {
   }
 }
 
-// 当前选中的自定义形象，没有选中时为 null，显示默认白猫
+// 当前选中的自定义形象，没有选中时为 null，显示默认小冰块
 const activeImage = computed(() => petSettings.images.find((item) => item.id === petSettings.activeImageId) || null)
 
 const petStyle = computed(() => ({
@@ -605,7 +605,7 @@ onUnmounted(() => {
     <button
       type="button"
       class="pet-body"
-      aria-label="桌宠白猫，点击打开快捷面板，拖动可以移动"
+      aria-label="桌宠小冰块，点击打开快捷面板，拖动可以移动"
       :aria-expanded="menuOpen"
       @pointerdown="onDown"
       @pointermove="onMove"
@@ -613,7 +613,7 @@ onUnmounted(() => {
       @pointercancel="onCancel"
     >
       <img v-if="activeImage" class="pet-cat pet-custom" :src="activeImage.dataUrl" alt="" />
-      <PixelWhiteCat v-else class="pet-cat" />
+      <IceCubePet v-else class="pet-cat pet-ice" />
     </button>
   </div>
 </template>
@@ -662,6 +662,13 @@ onUnmounted(() => {
   object-fit: contain;
   -webkit-user-drag: none;
   user-select: none;
+}
+
+/* 小冰块是透明背景的图形：去掉方形圆角和阴影，改用贴合图形轮廓的投影 */
+.pet-ice {
+  border-radius: 0;
+  box-shadow: none;
+  filter: drop-shadow(0 6px 8px rgba(52, 59, 72, .16));
 }
 
 .desktop-pet.is-dragging .pet-body { animation: none; cursor: grabbing; }

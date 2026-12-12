@@ -125,7 +125,7 @@ function navigateTo(page) {
         <section class="ios-group" aria-label="桌宠">
           <label class="ios-row ios-row-switch">
             <span class="ios-icon" aria-hidden="true"><Cat :size="15" :stroke-width="2" /></span>
-            <span class="ios-row-text">桌宠白猫</span>
+            <span class="ios-row-text">桌宠</span>
             <input
               v-model="petSettings.enabled"
               type="checkbox"
