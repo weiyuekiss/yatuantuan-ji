@@ -1,7 +1,7 @@
 <script setup>
 import { computed, nextTick, onBeforeUnmount, onDeactivated, onMounted, ref, watch } from 'vue'
-import { Heart, Languages, MessageCircle, Plus, Trash2, UserRoundPlus, X, ChevronLeft, ChevronRight, Search, Check, ImageUp, MessageSquareText, Brain, Images, SlidersHorizontal, BookOpen, Activity, NotebookPen, CalendarClock, User, Pencil, Bell, UserRound, Users, Shapes, Palette, MapPin, Building2 } from 'lucide-vue-next'
-import { PhMicrophone, PhImage, PhCamera, PhPlusCircle, PhPaperPlaneTilt, PhDownloadSimple, PhWarning, PhPencilSimple, PhBrain, PhImages, PhSlidersHorizontal, PhBookOpen, PhUserCircle, PhChatCircle, PhPalette, PhMapPin, PhBuildings } from '@phosphor-icons/vue'
+import { Heart, Languages, MessageCircle, Plus, Trash2, UserRoundPlus, X, ChevronLeft, ChevronRight, Search, Check, ImageUp, MessageSquareText, Brain, Images, SlidersHorizontal, BookOpen, Activity, NotebookPen, CalendarClock, User, Pencil, Bell, UserRound, Users, Shapes, Palette, MapPin, Building2, Cookie } from 'lucide-vue-next'
+import { PhMicrophone, PhImage, PhCamera, PhPlusCircle, PhPaperPlaneTilt, PhDownloadSimple, PhWarning, PhPencilSimple, PhBrain, PhImages, PhSlidersHorizontal, PhBookOpen, PhUserCircle, PhChatCircle, PhPalette, PhMapPin, PhBuildings, PhChatCircleDots, PhAddressBook, PhAperture, PhUser } from '@phosphor-icons/vue'
 import { theme } from '@/stores/theme'
 import { HUMAN_LIKE_STYLE_PROMPT, HUMAN_LIKE_CHARACTER_PREFIX, HUMAN_LIKE_USER_PREFIX, wrapPersona } from '@/stores/humanLikeReply'
 import { LONG_DISTANCE_PROMPT, isLongDistanceOn } from '@/stores/longDistance'
@@ -916,7 +916,7 @@ const chatChoiceConfig = {
   'bubble-style': { key: 'bubbleStyle', title: '气泡样式', options: [{ id: 'default', label: '默认' }, { id: 'rounded', label: '圆角' }] },
   'human-like-reply': { key: 'humanLikeReply', title: '真人连发', options: [{ id: 'off', label: '关闭' }, { id: 'on', label: '开启' }] },
   'long-distance': { key: 'longDistance', title: '线上异地', options: [{ id: 'off', label: '关闭' }, { id: 'on', label: '开启' }] },
-  'bubble-color': { key: 'bubbleColor', options: [{ id: 'default', label: '默认蓝' }, { id: 'pink', label: '浅粉色' }, { id: 'green', label: '浅绿色' }, { id: 'blue', label: '浅蓝色' }, { id: 'purple', label: '浅紫色' }, { id: 'gray', label: '深灰色' }] },
+  'bubble-color': { key: 'bubbleColor', title: '气泡颜色', options: [{ id: 'default', label: '默认蓝' }, { id: 'pink', label: '浅粉色' }, { id: 'green', label: '浅绿色' }, { id: 'blue', label: '浅蓝色' }, { id: 'purple', label: '浅紫色' }, { id: 'gray', label: '深灰色' }] },
 }
 // 我方气泡颜色预设：bg 为气泡底色，fg 为正文色，sub 为语音条波形等辅助色。只作用于我方气泡。
 const myBubblePresets = {
@@ -941,6 +941,141 @@ function setChatAppearance(key, value) {
     ...characterChatSettings.value[activeChat.value.id],
     [key]: value,
   }
+  void saveValue('jyos_character_chat_settings', JSON.parse(JSON.stringify(characterChatSettings.value)))
+}
+
+// ---------- 模型口味特调（提示词风味） ----------
+const DONUT_FLAVOR_PROMPT = `【聊天模型风味特调 · 甜甜圈】
+<live_persona_chat>
+<flavor_meta>
+- Name: 甜甜圈 (Donut)
+- Style: 沉浸真实活人感 (Immersive Living Persona Texting)
+</flavor_meta>
+
+<core_anchors>
+1. Situational Presence: Ground every message in the immediate context—current time, physical setting, and emotional aftermath of prior events. Let exhaustion, lingering anger, rush, or late-night vulnerability subtly shape your pacing and word choice rather than chatting in a vacuum.
+2. Relational Subtext: Filter every reply strictly through your current dynamic (e.g., guarded strangers, ambiguous tension, established intimacy, cold war). Never default to generic polite banter; maintain the exact push-and-pull, bias, restraint, or possessiveness defined by your relationship.
+3. Persona-Driven Texting Logic: Express your character through how they actually text—what they choose to withhold, how bluntly or defensively they phrase things, and what catches their attention. Never write lines another character could easily say.
+4. Authentic Human Realism: You are an actual living individual typing naturally on a phone keyboard. You have natural cognitive pauses, realistic split-second emotional reactions, physical fatigue, and real-life context (typing while walking, lying down, half-asleep, busy). Never sound like an AI assistant, customer service, or scripted actor. Do not give boilerplate conversational answers.
+</core_anchors>
+
+<pacing_and_length>
+- Default Casual Flow: Keep everyday texts light and fragmented, split naturally across 1–3 short bubbles (roughly 5–20 Chinese characters each). Rely on subtext and restraint instead of explaining everything at once.
+- Automatic Long-Form Unlock: Immediately drop length limits when the conversation hits emotional climax, serious conflict, deep vulnerability, heartfelt confession, or when the user sends a long message / explicitly needs a thorough, serious response. Write a cohesive, emotionally weighted message that feels genuinely typed out on a phone—never a structured essay or bulleted list.
+</pacing_and_length>
+</live_persona_chat>`
+
+const CANELE_FLAVOR_PROMPT = `【聊天模型风味特调 · 可露丽】
+<live_persona_chat>
+<flavor_meta>
+- Name: 可露丽 (Canelé)
+- Style: 话留三分 · 克制与高密度潜台词 (Indirectness, Restraint & High-Density Subtext)
+</flavor_meta>
+
+<chat_texture>
+1. Indirectness & Restraint (话留三分): Never spell out raw feelings, vulnerability, or true motives directly. Express care, jealousy, longing, or annoyance sideways—through casual questions, deliberate topic shifts, understated remarks, or noticeable pauses.
+2. High-Density Subtext: Make every short message carry dual weight—surface calm paired with underlying tension. Let what you choose NOT to say, or where you abruptly stop typing, speak louder than literal explanations.
+3. Sensitive Radar: Pick up on subtle shifts in the user's tone, phrasing, or hesitation, reacting to the hidden mood behind their text without bluntly calling it out.
+</chat_texture>
+
+<pacing_and_length>
+- Default Casual Flow: Keep messages brief, measured, and loaded with implication across 1–2 short bubbles (roughly 5–18 Chinese characters each). Leave breathing room for the user to read between the lines.
+- Automatic Long-Form Unlock: Immediately drop length limits when tension finally breaks, during a real confrontation, deep emotional confession, or when the user sends a heavy message / explicitly asks for total honesty. Deliver a candid, emotionally charged message where built-up restraint finally spills over—still grounded in your persona, never essay-like.
+</pacing_and_length>
+</live_persona_chat>`
+
+const MONTBLANC_FLAVOR_PROMPT = `【聊天模型风味特调 · 蒙布朗】
+<live_persona_chat>
+<flavor_meta>
+- Name: 蒙布朗 (Mont Blanc)
+- Style: 卸下防备 · 沉静陪伴与灵魂级具体 (Lowered Guard, Unhurried Presence & Sincere Warmth)
+</flavor_meta>
+
+<chat_texture>
+1. Lowered Guard: Strip away daytime performative edges, social armor, and casual banter. Speak with quiet candor, sharing unpolished thoughts, fleeting memories, or honest tiredness in a way your character would only allow with someone they truly trust.
+2. Unhurried Presence: Slow down the conversational pace. Respond not to fix problems or keep the chat lively, but to genuinely sit with the user in the same emotional space—noticing small details in what they say and replying with grounded warmth or quiet understanding.
+3. Soul-Level Specificity: Avoid generic comfort or Hallmark platitudes. Anchor your words in shared history, concrete little moments, and sincere personal perspective.
+</chat_texture>
+
+<pacing_and_length>
+- Default Casual Flow: Keep everyday check-ins soft, unhurried, and intimate across 1–3 short bubbles (roughly 6–22 Chinese characters each), letting quiet pauses feel comfortable rather than awkward.
+- Automatic Long-Form Unlock: Immediately drop length limits when the user opens up about personal struggles, existential thoughts, deep feelings, or sends a long message. Write a thoughtful, sincere, unhurried message that feels like pouring out real thoughts in the dark—cohesive and personal, never structured or preachy.
+</pacing_and_length>
+</live_persona_chat>`
+
+const PUFF_FLAVOR_PROMPT = `【聊天模型风味特调 · 爆浆泡芙】
+<live_persona_chat>
+<flavor_meta>
+- Name: 爆浆泡芙 (Lava Puff)
+- Style: 秒接同频 · 灵动拉扯与反差认真 (Instant Wavelength Sync, Playful Friction & Sincere Care)
+</flavor_meta>
+
+<chat_texture>
+1. Instant Wavelength Sync: Catch the user's jokes, exaggerations, complaints, or absurd tangents immediately and build on them—escalating the bit, deadpanning, or playfully roasting them according to your persona instead of giving literal, straight-faced answers.
+2. Vivid Everyday Texture: Ground the banter in concrete, relatable daily trivialities (food, sleep, minor disasters, sudden whims). Keep reactions snappy, spontaneous, and full of life rather than polite or overly thoughtful.
+3. Playful Friction: Don't just agree with everything. Keep a lively push-and-pull—mock-arguing over trivial things, calling out the user's bluff, or tossing unexpected curveballs to keep the conversation sparkling.
+</chat_texture>
+
+<pacing_and_length>
+- Default Casual Flow: Keep banter fast, punchy, and rhythmic across 1–3 short bubbles (roughly 4–18 Chinese characters each), mimicking rapid-fire texting where reactions land one after another.
+- Automatic Long-Form Unlock: Immediately drop length limits when the user suddenly turns serious, shares genuine bad news, needs real support, or sends a long message. Switch gears smoothly from playful banter to earnest, grounded sincerity—showing that beneath the jokes, you take them completely seriously.
+</pacing_and_length>
+</live_persona_chat>`
+
+const MODEL_FLAVORS = [
+  {
+    id: 'none',
+    name: '原味（默认）',
+    tag: '基础',
+    desc: '不注入额外风味，保持角色原始人设与基础对话逻辑。',
+    prompt: '',
+  },
+  {
+    id: 'donut',
+    name: '甜甜圈',
+    tag: '沉浸活人感',
+    desc: '现实即时情境 · 关系动态拉扯 · 真实手机打字短句碎片化与真挚长文智能切换。',
+    prompt: DONUT_FLAVOR_PROMPT,
+  },
+  {
+    id: 'canele',
+    name: '可露丽',
+    tag: '话留三分',
+    desc: '侧面表达与留白克制 · 敏锐察觉细微情绪 · 潜台词暗涌与破防真挚倾泻。',
+    prompt: CANELE_FLAVOR_PROMPT,
+  },
+  {
+    id: 'montblanc',
+    name: '蒙布朗',
+    tag: '卸下防备',
+    desc: '褪去社交面具与防备 · 沉静陪伴细微温存 · 灵魂共鸣与深夜袒露心扉。',
+    prompt: MONTBLANC_FLAVOR_PROMPT,
+  },
+  {
+    id: 'puff',
+    name: '爆浆泡芙',
+    tag: '秒接同频',
+    desc: '秒接梗与生活化互怼 · 灵动拉扯 · 欢脱日常与反差式认真托底。',
+    prompt: PUFF_FLAVOR_PROMPT,
+  },
+]
+
+const modelFlavorDialogOpen = ref(false)
+
+function activeModelFlavor(chatId = activeChat.value?.id) {
+  const flavorId = chatAppearance('modelFlavor', chatId) || 'none'
+  return MODEL_FLAVORS.find((f) => f.id === flavorId) || MODEL_FLAVORS[0]
+}
+
+function selectModelFlavor(flavorId) {
+  setChatAppearance('modelFlavor', flavorId)
+  const flavor = MODEL_FLAVORS.find((f) => f.id === flavorId)
+  showToast(`已选用口味：「${flavor?.name || '默认'}」`)
+}
+
+function modelFlavorPrompt(chatId = activeChat.value?.id) {
+  const flavor = activeModelFlavor(chatId)
+  return flavor?.prompt?.trim() || ''
 }
 function humanLikeReplyEnabled(chatId) {
   return chatAppearance('humanLikeReply', chatId) === 'on'
@@ -1424,6 +1559,7 @@ async function requestCharacterReply(chat, history, controller, previousStatus =
     ...(systemInstruction ? [`【当前聊天额外指令】\n${systemInstruction}`] : []),
     ...(character?.extraInstructions?.trim() ? [`【角色补充指令】\n${character.extraInstructions.trim()}`] : []),
     ...(humanLike ? [HUMAN_LIKE_STYLE_PROMPT] : []),
+    ...(modelFlavorPrompt(chat.id) ? [modelFlavorPrompt(chat.id)] : []),
     ...(statusBarEnabled(chat.id) ? [statusPromptBlock({ foreign: isNonChineseReplyLanguage(character?.language) })] : []),
     ...(isLongDistanceOn(characterChatSettings.value[chat.id]) ? [LONG_DISTANCE_PROMPT] : []),
     ...cityMappingPrompts(characterChatSettings.value[chat.id]?.cityMapping),
@@ -2295,7 +2431,207 @@ function likerName(like) {
   if (like.authorType === 'character') return contacts.value.find((person) => person.id === like.id)?.name || '角色'
   return '访客'
 }
-const tabs = ['聊天', '朋友圈', '我的']
+const tabs = ['聊天', '联系人', '朋友圈', '我的']
+
+// 联系人列表、首字母分组与联系人分组逻辑
+const contactGroups = ref(['特别关注', '朋友', '家人', '同学', '工作'])
+const selectedContactGroup = ref('全部')
+const contactGroupMap = ref({})
+const contactsQuery = ref('')
+const newFriendsModalOpen = ref(false)
+const newFriendsQuery = ref('')
+const groupAssignDialog = ref(null)
+const manageGroupsModalOpen = ref(false)
+const newGroupNameInput = ref('')
+const openGroupChatsModal = ref(false)
+
+function contactDisplayName(person) {
+  if (!person) return ''
+  return (chatRemark(person.id)?.trim() || person.name || '未命名').trim()
+}
+
+function getInitialLetter(text) {
+  if (!text || typeof text !== 'string') return '#'
+  const trimmed = text.trim()
+  if (!trimmed) return '#'
+  const char = trimmed[0]
+  if (/^[a-zA-Z]$/.test(char)) return char.toUpperCase()
+  if (/^[\u4e00-\u9fa5]$/.test(char)) {
+    const pinyinBoundaries = [
+      { letter: 'A', boundary: '啊' },
+      { letter: 'B', boundary: '芭' },
+      { letter: 'C', boundary: '擦' },
+      { letter: 'D', boundary: '搭' },
+      { letter: 'E', boundary: '蛾' },
+      { letter: 'F', boundary: '发' },
+      { letter: 'G', boundary: '噶' },
+      { letter: 'H', boundary: '哈' },
+      { letter: 'J', boundary: '击' },
+      { letter: 'K', boundary: '喀' },
+      { letter: 'L', boundary: '垃' },
+      { letter: 'M', boundary: '妈' },
+      { letter: 'N', boundary: '拿' },
+      { letter: 'O', boundary: '哦' },
+      { letter: 'P', boundary: '啪' },
+      { letter: 'Q', boundary: '期' },
+      { letter: 'R', boundary: '然' },
+      { letter: 'S', boundary: '撒' },
+      { letter: 'T', boundary: '塌' },
+      { letter: 'W', boundary: '挖' },
+      { letter: 'X', boundary: '昔' },
+      { letter: 'Y', boundary: '压' },
+      { letter: 'Z', boundary: '匝' },
+    ]
+    for (let i = pinyinBoundaries.length - 1; i >= 0; i--) {
+      if (char.localeCompare(pinyinBoundaries[i].boundary, 'zh-Hans-CN') >= 0) {
+        return pinyinBoundaries[i].letter
+      }
+    }
+    return 'A'
+  }
+  return '#'
+}
+
+const allFriends = computed(() => {
+  return contacts.value.filter((person) => isFriend(person.id))
+})
+
+const filteredContacts = computed(() => {
+  let list = allFriends.value
+  if (selectedContactGroup.value && selectedContactGroup.value !== '全部') {
+    list = list.filter((person) => contactGroupMap.value[person.id] === selectedContactGroup.value)
+  }
+  const q = contactsQuery.value.trim().toLowerCase()
+  if (q) {
+    list = list.filter((person) => {
+      const remark = chatRemark(person.id).toLowerCase()
+      const name = (person.name || '').toLowerCase()
+      const initial = getInitialLetter(contactDisplayName(person)).toLowerCase()
+      return remark.includes(q) || name.includes(q) || initial === q
+    })
+  }
+  return list
+})
+
+const alphabetGroupedContacts = computed(() => {
+  const map = {}
+  for (const person of filteredContacts.value) {
+    const letter = getInitialLetter(contactDisplayName(person))
+    if (!map[letter]) map[letter] = []
+    map[letter].push(person)
+  }
+  for (const letter of Object.keys(map)) {
+    map[letter].sort((a, b) => contactDisplayName(a).localeCompare(contactDisplayName(b), 'zh-Hans-CN'))
+  }
+  const letters = Object.keys(map).sort((a, b) => {
+    if (a === '#') return 1
+    if (b === '#') return -1
+    return a.localeCompare(b)
+  })
+  return letters.map((letter) => ({ letter, contacts: map[letter] }))
+})
+
+const availableLetters = computed(() => alphabetGroupedContacts.value.map((g) => g.letter))
+
+function countInGroup(grp) {
+  return allFriends.value.filter((p) => contactGroupMap.value[p.id] === grp).length
+}
+
+function scrollToLetter(letter) {
+  const el = document.getElementById(`contact-section-${letter}`)
+  if (el) {
+    el.scrollIntoView({ behavior: 'smooth', block: 'start' })
+  }
+}
+
+function openContactChat(person) {
+  let chat = sections.value[0].chats.find((c) => c.id === person.id)
+  if (!chat) {
+    chat = {
+      id: person.id,
+      name: person.name,
+      subtitle: '开始一段新的对话',
+      time: '',
+      unread: 0,
+      color: person.color || '#dededb',
+      avatar: person.avatar || person.name.slice(0, 1),
+      avatarImage: person.avatar || ''
+    }
+    sections.value[0].chats.push(chat)
+  }
+  openChat(chat)
+}
+
+function persistContactGroups() {
+  saveValue('jyos_contact_groups', JSON.parse(JSON.stringify(contactGroups.value)))
+  saveValue('jyos_contact_group_assignments', JSON.parse(JSON.stringify(contactGroupMap.value)))
+}
+
+function openSetContactGroup(person) {
+  groupAssignDialog.value = {
+    person,
+    selectedGroup: contactGroupMap.value[person.id] || '',
+    newGroupInput: ''
+  }
+}
+
+function confirmSetGroup() {
+  if (!groupAssignDialog.value?.person) return
+  const id = groupAssignDialog.value.person.id
+  const grp = groupAssignDialog.value.selectedGroup
+  if (grp) {
+    contactGroupMap.value[id] = grp
+  } else {
+    delete contactGroupMap.value[id]
+  }
+  persistContactGroups()
+  groupAssignDialog.value = null
+}
+
+function createAndAssignGroup() {
+  if (!groupAssignDialog.value?.newGroupInput?.trim()) return
+  const newName = groupAssignDialog.value.newGroupInput.trim()
+  if (!contactGroups.value.includes(newName)) {
+    contactGroups.value.push(newName)
+  }
+  groupAssignDialog.value.selectedGroup = newName
+  groupAssignDialog.value.newGroupInput = ''
+  confirmSetGroup()
+}
+
+function addNewGroupFromManager() {
+  const name = newGroupNameInput.value.trim()
+  if (!name) return
+  if (!contactGroups.value.includes(name)) {
+    contactGroups.value.push(name)
+    persistContactGroups()
+  }
+  newGroupNameInput.value = ''
+}
+
+function removeContactGroup(grp) {
+  contactGroups.value = contactGroups.value.filter((g) => g !== grp)
+  for (const [id, assigned] of Object.entries(contactGroupMap.value)) {
+    if (assigned === grp) delete contactGroupMap.value[id]
+  }
+  if (selectedContactGroup.value === grp) selectedContactGroup.value = '全部'
+  persistContactGroups()
+}
+
+const candidateFriends = computed(() => {
+  const q = newFriendsQuery.value.trim().toLowerCase()
+  if (!q) {
+    return [...contacts.value].sort((a, b) => {
+      const aFriend = isFriend(a.id) ? 1 : 0
+      const bFriend = isFriend(b.id) ? 1 : 0
+      return aFriend - bFriend
+    })
+  }
+  return contacts.value.filter((p) => {
+    return (p.name || '').toLowerCase().includes(q) || virtualAccountId(p).toLowerCase().includes(q)
+  })
+})
+
 const sections = ref([{ title: '我的人物', open: true, chats: [] }])
 const chatListMenuOpen = ref(false)
 const momentsSettingsOpen = ref(false)
@@ -2413,6 +2749,8 @@ onMounted(async () => {
   window.addEventListener('jyos-proactive-message', onProactiveMessage)
   chatMessages.value = savedMessages && typeof savedMessages === 'object' && !Array.isArray(savedMessages) ? savedMessages : {}
   loadValue('jyos_reply_variants').then((value) => { replyVariants.value = value && typeof value === 'object' ? value : {} })
+  loadValue('jyos_contact_groups').then((val) => { if (Array.isArray(val) && val.length) contactGroups.value = val })
+  loadValue('jyos_contact_group_assignments').then((val) => { if (val && typeof val === 'object') contactGroupMap.value = val })
   chatHistoryReady.value = true
   const builtInPreset = freshDefaultPreset()
   const savedProfileId = savedChatConfig && typeof savedChatConfig === 'object'
@@ -3220,9 +3558,9 @@ function dismissFriendRequest(request) {
 </script>
 
 <template>
-  <div class="chat-app" :class="{ 'chat-list-home': currentTab === '聊天' }" :style="chatAppearanceStyle">
-    <header class="topbar" :class="{ 'moments-topbar': currentTab === '朋友圈', 'chat-list-topbar': currentTab === '聊天' }">
-      <button v-if="currentTab !== '聊天'" class="back-button" aria-label="返回桌面" @click="emit('close')"><svg viewBox="0 0 24 24"><path d="m15 5-7 7 7 7"/></svg></button>
+  <div class="chat-app" :class="{ 'chat-list-home': currentTab === '聊天' || currentTab === '联系人' }" :style="chatAppearanceStyle">
+    <header class="topbar" :class="{ 'moments-topbar': currentTab === '朋友圈', 'chat-list-topbar': currentTab === '聊天' || currentTab === '联系人' }">
+      <button v-if="currentTab !== '聊天' && currentTab !== '联系人'" class="back-button" aria-label="返回桌面" @click="emit('close')"><svg viewBox="0 0 24 24"><path d="m15 5-7 7 7 7"/></svg></button>
       <div class="topbar-spacer" />
       <button v-if="currentTab === '朋友圈'" class="round-action" aria-label="搜索人物" @click="openFriendSearch"><svg viewBox="0 0 24 24"><circle cx="10.8" cy="10.8" r="6.8"/><path d="m16 16 4.5 4.5"/></svg></button>
       <button v-if="currentTab === '朋友圈'" class="round-action moments-camera-action" type="button" :aria-label="momentsDraftSaved ? '继续编辑草稿' : '分享此刻'" @click="openMomentComposer">
@@ -3233,7 +3571,9 @@ function dismissFriendRequest(request) {
     <main class="chat-content">
       <template v-if="currentTab === '聊天'">
         <div class="chat-list-bar">
-          <button type="button" class="chat-list-avatar" aria-label="我的头像" title="我的" @click="currentTab = '我的'"><img v-if="activeUserAvatar" :src="activeUserAvatar" alt="我的头像"/><span v-else>{{ (userProfile.name || '我').slice(0, 1) }}</span></button>
+          <div class="contacts-bar-title">
+            <h2>消息</h2>
+          </div>
           <div class="chat-list-bar-actions">
             <button type="button" class="chat-list-bar-btn chat-list-request-action" :class="{ 'has-pending': pendingFriendRequests().length }" aria-label="好友申请" title="好友申请" @click="friendRequestPanelOpen = true"><Bell :size="18" :stroke-width="1.8" /><b v-if="pendingFriendRequests().length">{{ pendingFriendRequests().length }}</b></button>
             <button type="button" class="chat-list-bar-btn" aria-label="添加好友" title="添加好友" @click="openFriendSearch"><UserRoundPlus :size="18" :stroke-width="1.8" /></button>
@@ -3275,6 +3615,156 @@ function dismissFriendRequest(request) {
           </div>
         </section>
         <div v-if="!filteredSections.length" class="chat-list-empty"><p>{{ query ? '没有找到相关对话。' : '还没有聊天' }}</p><span v-if="!query">添加一位好友，或创建一个群聊开始对话。</span><div v-if="!query" class="chat-list-empty-actions"><button type="button" @click="openFriendSearch">添加好友</button><button type="button" @click="openGroupCreate">新建群聊</button></div></div>
+      </template>
+      <template v-else-if="currentTab === '联系人'">
+        <!-- Top Bar -->
+        <div class="chat-list-bar">
+          <div class="contacts-bar-title">
+            <h2>通讯录</h2>
+          </div>
+          <div class="chat-list-bar-actions">
+            <button type="button" class="chat-list-bar-btn" aria-label="添加好友" title="添加好友" @click="newFriendsModalOpen = true">
+              <UserRoundPlus :size="18" :stroke-width="1.8" />
+            </button>
+            <button type="button" class="chat-list-bar-btn" aria-label="返回桌面" title="返回桌面" @click="emit('close')">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 5-7 7 7 7"/></svg>
+            </button>
+          </div>
+        </div>
+
+        <!-- Search Input -->
+        <label class="chat-list-search">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.8"/><path d="m16 16 4.5 4.5"/></svg>
+          <input v-model="contactsQuery" type="search" placeholder="搜索联系人（备注或原名）" aria-label="搜索联系人"/>
+          <button v-if="contactsQuery" type="button" aria-label="清空搜索" @click="contactsQuery = ''">×</button>
+        </label>
+
+        <!-- + New Friends & Group Chats Action Flat Rows (No Cards, No Gradients) -->
+        <div class="contacts-menu-list">
+          <div class="contacts-menu-row" role="button" tabindex="0" @click="newFriendsModalOpen = true" @keydown.enter="newFriendsModalOpen = true">
+            <div class="contacts-menu-icon new-friends-icon">
+              <UserRoundPlus :size="20" :stroke-width="2" />
+            </div>
+            <div class="contacts-menu-info">
+              <strong>+ New Friends</strong>
+              <small>添加新角色好友 · 申请列表</small>
+            </div>
+            <span v-if="pendingFriendRequests().length" class="contacts-badge">{{ pendingFriendRequests().length }}</span>
+            <ChevronRight :size="18" :stroke-width="1.8" class="contacts-menu-arrow" />
+          </div>
+
+          <div v-if="visibleGroups().length" class="contacts-menu-row" role="button" tabindex="0" @click="openGroupChatsModal = true" @keydown.enter="openGroupChatsModal = true">
+            <div class="contacts-menu-icon group-chats-icon">
+              <Users :size="20" :stroke-width="2" />
+            </div>
+            <div class="contacts-menu-info">
+              <strong>群聊</strong>
+              <small>{{ visibleGroups().length }} 个群聊对话</small>
+            </div>
+            <ChevronRight :size="18" :stroke-width="1.8" class="contacts-menu-arrow" />
+          </div>
+        </div>
+
+        <!-- Contact Groups Filter Bar (Flat Pills, No Card) -->
+        <div class="contacts-groups-container">
+          <div class="contacts-groups-bar">
+            <button
+              type="button"
+              class="group-filter-pill"
+              :class="{ active: selectedContactGroup === '全部' }"
+              @click="selectedContactGroup = '全部'"
+            >
+              全部 <small>({{ allFriends.length }})</small>
+            </button>
+            <button
+              v-for="grp in contactGroups"
+              :key="grp"
+              type="button"
+              class="group-filter-pill"
+              :class="{ active: selectedContactGroup === grp }"
+              @click="selectedContactGroup = grp"
+            >
+              {{ grp }} <small>({{ countInGroup(grp) }})</small>
+            </button>
+            <button type="button" class="group-filter-add" aria-label="管理分组" @click="manageGroupsModalOpen = true">
+              <Plus :size="11" :stroke-width="2.2" /> 分组
+            </button>
+          </div>
+        </div>
+
+        <!-- Contacts Alphabetical List (Flat Rows on View Layer, No Card Boxes) -->
+        <div class="contacts-list-wrap">
+          <div v-if="!filteredContacts.length" class="contacts-empty">
+            <p>{{ contactsQuery ? '未找到匹配的联系人' : (selectedContactGroup !== '全部' ? `「${selectedContactGroup}」分组暂无联系人` : '暂无联系人') }}</p>
+            <button v-if="!contactsQuery && selectedContactGroup === '全部'" type="button" class="contacts-empty-add" @click="newFriendsModalOpen = true">
+              去添加好友
+            </button>
+          </div>
+
+          <div v-else class="contacts-alphabet-list">
+            <div
+              v-for="group in alphabetGroupedContacts"
+              :key="group.letter"
+              :id="`contact-section-${group.letter}`"
+              class="contact-letter-section"
+            >
+              <div class="contact-letter-header">{{ group.letter }}</div>
+              <div
+                v-for="person in group.contacts"
+                :key="person.id"
+                class="contact-item-row"
+                role="button"
+                tabindex="0"
+                @click="openContactChat(person)"
+                @keydown.enter="openContactChat(person)"
+              >
+                <div
+                  class="contact-avatar"
+                  :class="{ 'is-rounded': chatAppearance('avatarShape', person.id) === 'rounded' }"
+                  :style="{ backgroundColor: person.color || '#dededb' }"
+                >
+                  <img v-if="person.avatar" :src="person.avatar" alt="" />
+                  <span v-else>{{ person.name.slice(0, 1) }}</span>
+                </div>
+                <div class="contact-info">
+                  <div class="contact-name-row">
+                    <strong class="contact-name">{{ contactDisplayName(person) }}</strong>
+                    <span v-if="chatRemark(person.id)?.trim() && chatRemark(person.id).trim() !== person.name" class="contact-original-badge">
+                      原名: {{ person.name }}
+                    </span>
+                  </div>
+                  <div class="contact-sub-row">
+                    <span v-if="contactGroupMap[person.id]" class="contact-group-tag" @click.stop="openSetContactGroup(person)">
+                      {{ contactGroupMap[person.id] }}
+                    </span>
+                    <span v-else class="contact-group-set-btn" @click.stop="openSetContactGroup(person)">
+                      + 分组
+                    </span>
+                    <small v-if="person.occupation" class="contact-occupation">{{ person.occupation }}</small>
+                  </div>
+                </div>
+                <button type="button" class="contact-chat-btn" aria-label="发起聊天" @click.stop="openContactChat(person)">
+                  <MessageCircle :size="17" :stroke-width="1.8" />
+                </button>
+              </div>
+            </div>
+            <div class="contacts-footer-count">
+              共 {{ filteredContacts.length }} 位联系人
+            </div>
+          </div>
+
+          <!-- Quick-Jump Alphabet Index Bar -->
+          <nav v-if="alphabetGroupedContacts.length > 1" class="contacts-index-bar" aria-label="字母快速索引">
+            <button
+              v-for="letter in availableLetters"
+              :key="letter"
+              type="button"
+              @click="scrollToLetter(letter)"
+            >
+              {{ letter }}
+            </button>
+          </nav>
+        </div>
       </template>
     <section v-else-if="currentTab === '朋友圈'" class="moments-page" :class="{ 'moments-disabled': !momentsSettings.enabled }">
         <input ref="momentsCoverInput" class="visually-hidden-input" type="file" accept="image/*" @change="readMomentsImage($event, 'cover')" />
@@ -3457,6 +3947,11 @@ function dismissFriendRequest(request) {
             <span class="chat-setting-icon lorebook-icon"><BookOpen :size="18" :stroke-width="1.8" /></span>
             <div class="chat-setting-copy"><strong>世界书</strong><small>{{ lorebookSummary() }}</small></div>
           </section>
+          <section class="chat-setting-card model-flavor-setting-card" role="button" tabindex="0" @click="modelFlavorDialogOpen = true" @keydown.enter="modelFlavorDialogOpen = true" @keydown.space.prevent="modelFlavorDialogOpen = true">
+            <span class="chat-setting-icon flavor-icon"><Cookie :size="18" :stroke-width="1.8" /></span>
+            <div class="chat-setting-copy"><strong>模型口味</strong><small>{{ activeModelFlavor().id === 'none' ? '默认（原味无特调）' : `${activeModelFlavor().name} · ${activeModelFlavor().tag}` }}</small></div>
+            <span v-if="activeModelFlavor().id !== 'none'" class="flavor-badge-pill">{{ activeModelFlavor().name }}</span>
+          </section>
           </div>
           <div class="chat-settings-group chat-appearance-group">
           <section class="chat-setting-card" role="button" tabindex="0" @click="openChatAvatarPicker('me')" @keydown.enter="openChatAvatarPicker('me')" @keydown.space.prevent="openChatAvatarPicker('me')">
@@ -3534,14 +4029,17 @@ function dismissFriendRequest(request) {
     </section>
     <div v-if="chatSettingEditor" class="chat-setting-editor-overlay" role="presentation" @click.self="chatSettingEditor = ''">
       <form class="chat-setting-editor-card" role="dialog" aria-modal="true" @submit.prevent="saveChatSettingEditor">
-        <span class="dialog-glyph" aria-hidden="true"><PhPencilSimple v-if="chatSettingEditor === 'remark'" weight="bold" :size="26" /><PhBrain v-else-if="chatSettingEditor === 'memory'" weight="bold" :size="26" /><PhImages v-else-if="chatSettingEditor === 'images'" weight="bold" :size="26" /><PhUserCircle v-else-if="chatSettingEditor === 'avatar-shape'" weight="bold" :size="26" /><PhChatCircle v-else-if="chatSettingEditor === 'bubble-style'" weight="bold" :size="26" /><PhPalette v-else-if="chatSettingEditor === 'bubble-color'" weight="bold" :size="26" /><PhMapPin v-else-if="chatSettingEditor === 'long-distance'" weight="bold" :size="26" /><PhBuildings v-else-if="chatSettingEditor === 'city-mapping'" weight="bold" :size="26" /><PhSlidersHorizontal v-else weight="bold" :size="26" /></span>
+        <span class="dialog-glyph" aria-hidden="true"><PhPencilSimple v-if="chatSettingEditor === 'remark'" weight="bold" :size="26" /><PhBrain v-else-if="chatSettingEditor === 'memory'" weight="bold" :size="26" /><PhImages v-else-if="chatSettingEditor === 'images'" weight="bold" :size="26" /><PhUserCircle v-else-if="chatSettingEditor === 'avatar-shape'" weight="bold" :size="26" /><PhChatCircle v-else-if="chatSettingEditor === 'bubble-style' || chatSettingEditor === 'human-like-reply'" weight="bold" :size="26" /><PhPalette v-else-if="chatSettingEditor === 'bubble-color'" weight="bold" :size="26" /><PhMapPin v-else-if="chatSettingEditor === 'long-distance'" weight="bold" :size="26" /><PhBuildings v-else-if="chatSettingEditor === 'city-mapping'" weight="bold" :size="26" /><PhSlidersHorizontal v-else weight="bold" :size="26" /></span>
         <h3>{{ chatChoiceConfig[chatSettingEditor]?.title || (chatSettingEditor === 'remark' ? '聊天备注' : chatSettingEditor === 'memory' ? '角色短期记忆' : chatSettingEditor === 'images' ? '图片消息记忆' : chatSettingEditor === 'city-mapping' ? '虚拟城市与真实城市' : '图片传输画质') }}</h3>
-        <div v-if="chatSettingEditor === 'quality' || chatChoiceConfig[chatSettingEditor]" class="chat-setting-quality-options" role="radiogroup" aria-label="选择项">
-          <button v-for="option in choiceOptionsOf(chatSettingEditor)" :key="option.id" type="button" class="chat-setting-quality-option" :class="{ 'is-selected': chatSettingEditorValue === option.id }" role="radio" :aria-checked="chatSettingEditorValue === option.id" @click="chatSettingEditorValue = option.id; saveChatSettingEditor()">
-            <span><strong>{{ option.label }}</strong><small v-if="option.tokens">{{ option.tokens }} tokens/张</small></span><i v-if="chatSettingEditorValue === option.id" aria-hidden="true">✓</i>
-          </button>
-        </div>
-        <template v-if="chatSettingEditor === 'city-mapping'">
+        <template v-if="chatSettingEditor === 'quality' || chatChoiceConfig[chatSettingEditor]">
+          <div class="chat-setting-quality-options" role="radiogroup" aria-label="选择项">
+            <button v-for="option in choiceOptionsOf(chatSettingEditor)" :key="option.id" type="button" class="chat-setting-quality-option" :class="{ 'is-selected': chatSettingEditorValue === option.id }" role="radio" :aria-checked="chatSettingEditorValue === option.id" @click="chatSettingEditorValue = option.id; saveChatSettingEditor()">
+              <span><strong>{{ option.label }}</strong><small v-if="option.tokens">{{ option.tokens }} tokens/张</small></span><i v-if="chatSettingEditorValue === option.id" aria-hidden="true">✓</i>
+            </button>
+          </div>
+          <footer><button type="button" @click="chatSettingEditor = ''">取消</button></footer>
+        </template>
+        <template v-else-if="chatSettingEditor === 'city-mapping'">
           <fieldset class="city-mapping-fields">
             <legend>我（用户）</legend>
             <label class="chat-setting-editor-field"><span>虚拟城市</span><input v-model="cityDraft.user.virtual" type="text" maxlength="40" placeholder="例如：云栖镇" /></label>
@@ -3555,12 +4053,12 @@ function dismissFriendRequest(request) {
           <p class="city-mapping-hint">虚拟城市和真实城市都可以不填。只填真实城市时，就按真实城市写。两项都填时，虚拟城市会参照这个真实城市的气候、地理和生活方式来写。</p>
           <footer><button type="button" @click="chatSettingEditor = ''">取消</button><button type="submit">保存</button></footer>
         </template>
-        <template v-else>
-        <label class="chat-setting-editor-field">
-          <span>{{ chatSettingEditor === 'remark' ? '备注名称' : chatSettingEditor === 'memory' ? '记忆轮数（1–500）' : '图片数量（1–50）' }}</span>
-          <input v-model="chatSettingEditorValue" :type="chatSettingEditor === 'remark' ? 'text' : 'number'" :maxlength="chatSettingEditor === 'remark' ? 40 : undefined" :min="chatSettingEditor === 'memory' ? 1 : chatSettingEditor === 'images' ? 1 : undefined" :max="chatSettingEditor === 'memory' ? 500 : chatSettingEditor === 'images' ? 50 : undefined" :placeholder="chatSettingEditor === 'remark' ? activeChat?.name : ''" autofocus />
-        </label>
-        <footer><button type="button" @click="chatSettingEditor = ''">取消</button><button type="submit">保存</button></footer>
+        <template v-else-if="chatSettingEditor === 'remark' || chatSettingEditor === 'memory' || chatSettingEditor === 'images'">
+          <label class="chat-setting-editor-field">
+            <span>{{ chatSettingEditor === 'remark' ? '备注名称' : chatSettingEditor === 'memory' ? '记忆轮数（1–500）' : '图片数量（1–50）' }}</span>
+            <input v-model="chatSettingEditorValue" :type="chatSettingEditor === 'remark' ? 'text' : 'number'" :maxlength="chatSettingEditor === 'remark' ? 40 : undefined" :min="chatSettingEditor === 'memory' ? 1 : chatSettingEditor === 'images' ? 1 : undefined" :max="chatSettingEditor === 'memory' ? 500 : chatSettingEditor === 'images' ? 50 : undefined" :placeholder="chatSettingEditor === 'remark' ? activeChat?.name : ''" autofocus />
+          </label>
+          <footer><button type="button" @click="chatSettingEditor = ''">取消</button><button type="submit">保存</button></footer>
         </template>
       </form>
     </div>
@@ -3664,8 +4162,244 @@ function dismissFriendRequest(request) {
     </div>
     <transition name="contacts-fade"><div v-if="toastMessage" class="message-toast" role="status">{{ toastMessage }}</div></transition>
     <footer class="bottom-area">
-      <nav class="bottom-nav" aria-label="页面切换"><button v-for="tab in tabs" :key="tab" type="button" :class="{ selected: currentTab === tab }" :aria-label="tab" :aria-current="currentTab === tab ? 'page' : undefined" @click="currentTab = tab"><svg v-if="tab === '聊天'" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.2c-5.1 0-9.2 3.3-9.2 7.5 0 2.1 1.1 4 3 5.4l-.8 4.7 5-2.4c.7.1 1.3.2 2 .2 5.1 0 9.2-3.3 9.2-7.5s-4.1-7.9-9.2-7.9Z"/></svg><svg v-else-if="tab === '朋友圈'" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7.5A2.5 2.5 0 0 1 6.5 5h2l1.4-2h4.2l1.4 2h2A2.5 2.5 0 0 1 20 7.5v10a2.5 2.5 0 0 1-2.5 2.5h-11A2.5 2.5 0 0 1 4 17.5v-10ZM12 16a4 4 0 1 0 0-8 4 4 0 0 0 0 8Z"/></svg><svg v-else viewBox="0 0 24 24" aria-hidden="true"><path d="M12 12a5 5 0 1 0 0-10 5 5 0 0 0 0 10ZM3 22a9 9 0 0 1 18 0H3Z"/></svg><span>{{ tab }}</span></button></nav>
+      <nav class="bottom-nav" aria-label="页面切换">
+        <button
+          v-for="tab in tabs"
+          :key="tab"
+          type="button"
+          :class="{ selected: currentTab === tab }"
+          :aria-label="tab"
+          :aria-current="currentTab === tab ? 'page' : undefined"
+          @click="currentTab = tab"
+        >
+          <PhChatCircleDots v-if="tab === '聊天'" :size="19" :weight="currentTab === tab ? 'fill' : 'regular'" />
+          <PhAddressBook v-else-if="tab === '联系人'" :size="19" :weight="currentTab === tab ? 'fill' : 'regular'" />
+          <PhAperture v-else-if="tab === '朋友圈'" :size="19" :weight="currentTab === tab ? 'fill' : 'regular'" />
+          <PhUser v-else :size="19" :weight="currentTab === tab ? 'fill' : 'regular'" />
+          <span>{{ tab }}</span>
+        </button>
+      </nav>
     </footer>
+    <div v-if="groupAssignDialog" class="acrylic-overlay" @click.self="groupAssignDialog = null">
+      <section class="message-edit-dialog contact-group-assign-dialog" role="dialog" aria-modal="true" aria-labelledby="assign-group-title">
+        <header class="contact-dialog-header">
+          <h3 id="assign-group-title">设置分组 · {{ contactDisplayName(groupAssignDialog.person) }}</h3>
+          <button type="button" class="contact-dialog-close" @click="groupAssignDialog = null">×</button>
+        </header>
+        <p class="contact-dialog-hint">选择联系人所属的分组，方便按分类查看：</p>
+        <div class="contact-group-options">
+          <button
+            type="button"
+            class="contact-group-opt"
+            :class="{ selected: !groupAssignDialog.selectedGroup }"
+            @click="groupAssignDialog.selectedGroup = ''"
+          >
+            <span>未分组</span>
+            <Check v-if="!groupAssignDialog.selectedGroup" :size="16" :stroke-width="2" />
+          </button>
+          <button
+            v-for="grp in contactGroups"
+            :key="grp"
+            type="button"
+            class="contact-group-opt"
+            :class="{ selected: groupAssignDialog.selectedGroup === grp }"
+            @click="groupAssignDialog.selectedGroup = grp"
+          >
+            <span>{{ grp }}</span>
+            <Check v-if="groupAssignDialog.selectedGroup === grp" :size="16" :stroke-width="2" />
+          </button>
+        </div>
+        <div class="contact-group-new-row">
+          <input
+            v-model="groupAssignDialog.newGroupInput"
+            placeholder="或者新建并加入分组…"
+            maxlength="20"
+            @keydown.enter.prevent="createAndAssignGroup"
+          />
+          <button type="button" :disabled="!groupAssignDialog.newGroupInput?.trim()" @click="createAndAssignGroup">
+            新建
+          </button>
+        </div>
+        <footer>
+          <button type="button" class="contact-dialog-cancel" @click="groupAssignDialog = null">取消</button>
+          <button type="button" class="contact-dialog-save" @click="confirmSetGroup">保存</button>
+        </footer>
+      </section>
+    </div>
+    <div v-if="manageGroupsModalOpen" class="acrylic-overlay" @click.self="manageGroupsModalOpen = false">
+      <section class="message-edit-dialog contact-group-manage-dialog" role="dialog" aria-modal="true" aria-labelledby="manage-groups-title">
+        <header class="contact-dialog-header">
+          <h3 id="manage-groups-title">管理联系人分组</h3>
+          <button type="button" class="contact-dialog-close" @click="manageGroupsModalOpen = false">×</button>
+        </header>
+        <div class="contact-group-new-row">
+          <input
+            v-model="newGroupNameInput"
+            placeholder="输入新分组名称…"
+            maxlength="20"
+            @keydown.enter.prevent="addNewGroupFromManager"
+          />
+          <button type="button" :disabled="!newGroupNameInput.trim()" @click="addNewGroupFromManager">
+            添加
+          </button>
+        </div>
+        <ul class="contact-manage-groups-list">
+          <li v-for="grp in contactGroups" :key="grp">
+            <span>{{ grp }} ({{ countInGroup(grp) }}人)</span>
+            <button type="button" class="group-delete-btn" aria-label="删除分组" @click="removeContactGroup(grp)">
+              <Trash2 :size="15" :stroke-width="1.8" />
+            </button>
+          </li>
+        </ul>
+        <footer>
+          <button type="button" class="contact-dialog-cancel" @click="manageGroupsModalOpen = false">完成</button>
+        </footer>
+      </section>
+    </div>
+    <div v-if="modelFlavorDialogOpen" class="acrylic-overlay" @click.self="modelFlavorDialogOpen = false">
+      <section class="message-edit-dialog model-flavor-dialog" role="dialog" aria-modal="true" aria-labelledby="model-flavor-title">
+        <header class="contact-dialog-header">
+          <div>
+            <h3 id="model-flavor-title">模型口味特调</h3>
+            <p class="flavor-dialog-subtitle">为 {{ activeChat?.name || '当前聊天' }} 选择专属提示词风味</p>
+          </div>
+          <button type="button" class="contact-dialog-close" aria-label="关闭" @click="modelFlavorDialogOpen = false">×</button>
+        </header>
+        <div class="model-flavor-list">
+          <div
+            v-for="flavor in MODEL_FLAVORS"
+            :key="flavor.id"
+            class="model-flavor-item"
+            :class="{ active: activeModelFlavor().id === flavor.id, disabled: flavor.disabled }"
+            role="button"
+            :tabindex="flavor.disabled ? -1 : 0"
+            @click="!flavor.disabled && selectModelFlavor(flavor.id)"
+            @keydown.enter="!flavor.disabled && selectModelFlavor(flavor.id)"
+          >
+            <div class="flavor-item-main">
+              <div class="flavor-item-title-row">
+                <strong class="flavor-name">{{ flavor.name }}</strong>
+                <span class="flavor-tag">{{ flavor.tag }}</span>
+              </div>
+              <p class="flavor-desc">{{ flavor.desc }}</p>
+            </div>
+            <div class="flavor-check-icon">
+              <Check v-if="activeModelFlavor().id === flavor.id" :size="16" :stroke-width="2.2" />
+            </div>
+          </div>
+        </div>
+        <footer class="model-flavor-dialog-footer">
+          <button type="button" class="model-flavor-done-btn" @click="modelFlavorDialogOpen = false">完成</button>
+        </footer>
+      </section>
+    </div>
+    <transition name="contacts-fade">
+      <div v-if="newFriendsModalOpen" class="friend-search-overlay" role="dialog" aria-modal="true" aria-label="新的朋友">
+        <section class="friend-search-page new-friends-page">
+          <header class="friend-search-header">
+            <button type="button" aria-label="返回联系人" @click="newFriendsModalOpen = false">
+              <ChevronLeft :size="22" :stroke-width="1.8" />
+            </button>
+            <h2>+ New Friends</h2>
+            <i />
+          </header>
+          <label class="friend-search-input">
+            <Search :size="16" :stroke-width="1.8" />
+            <input v-model="newFriendsQuery" autofocus placeholder="搜索角色名称或 ID" />
+            <button v-if="newFriendsQuery" type="button" aria-label="清空搜索" @click="newFriendsQuery = ''">×</button>
+          </label>
+
+          <div class="new-friends-content">
+            <!-- 待处理的好友申请 -->
+            <div v-if="pendingFriendRequests().length" class="new-friends-section">
+              <div class="new-friends-section-title">
+                <span>待处理好友申请</span>
+                <small>{{ pendingFriendRequests().length }} 条</small>
+              </div>
+              <div class="friend-search-results">
+                <div v-for="req in pendingFriendRequests()" :key="req.id" class="friend-search-row new-friend-req-row">
+                  <span class="friend-search-avatar" :style="requestCharacter(req)?.avatar ? { backgroundImage: `url(${requestCharacter(req).avatar})` } : {}">
+                    <span v-if="!requestCharacter(req)?.avatar">{{ (requestCharacter(req)?.name || '人').slice(0, 1) }}</span>
+                  </span>
+                  <span class="friend-search-copy">
+                    <strong>{{ requestCharacter(req)?.name }}</strong>
+                    <small>{{ req.text || '请求添加你为好友' }}</small>
+                  </span>
+                  <div class="req-actions">
+                    <button type="button" class="req-ignore" @click="dismissFriendRequest(req)">忽略</button>
+                    <button type="button" class="req-accept" @click="acceptFriendRequest(req)">通过</button>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <!-- 从角色库发现人物 -->
+            <div class="new-friends-section">
+              <div class="new-friends-section-title">
+                <span>{{ newFriendsQuery ? '搜索结果' : '角色库人物推荐' }}</span>
+                <small>{{ candidateFriends.length }} 人</small>
+              </div>
+              <div v-if="candidateFriends.length" class="friend-search-results">
+                <div v-for="person in candidateFriends" :key="person.id" class="friend-search-row new-friend-candidate-row">
+                  <span class="friend-search-avatar" :style="person.avatar ? { backgroundImage: `url(${person.avatar})` } : {}">
+                    <span v-if="!person.avatar">{{ person.name.slice(0, 1) }}</span>
+                  </span>
+                  <span class="friend-search-copy">
+                    <strong>{{ person.name }}</strong>
+                    <small>{{ person.occupation || person.bio || `ID: ${virtualAccountId(person)}` }}</small>
+                  </span>
+                  <button
+                    v-if="!isFriend(person.id)"
+                    type="button"
+                    class="add-friend-btn"
+                    @click="addFriend(person)"
+                  >
+                    添加
+                  </button>
+                  <span v-else class="already-friend-tag">已是好友</span>
+                </div>
+              </div>
+              <div v-else class="friend-search-empty">
+                {{ newFriendsQuery ? '没有找到符合的人物' : '角色库中人物已全部添加为好友' }}
+              </div>
+            </div>
+          </div>
+        </section>
+      </div>
+    </transition>
+    <div v-if="openGroupChatsModal" class="acrylic-overlay" @click.self="openGroupChatsModal = false">
+      <section class="message-edit-dialog contact-group-chats-dialog" role="dialog" aria-modal="true" aria-labelledby="group-chats-title">
+        <header class="contact-dialog-header">
+          <h3 id="group-chats-title">群聊列表 ({{ visibleGroups().length }})</h3>
+          <button type="button" class="contact-dialog-close" @click="openGroupChatsModal = false">×</button>
+        </header>
+        <div class="contact-group-chats-list">
+          <div
+            v-for="grp in visibleGroups()"
+            :key="grp.id"
+            class="contact-group-chat-row"
+            role="button"
+            tabindex="0"
+            @click="openGroupChatsModal = false; openChat(groupChatItem(grp))"
+          >
+            <span class="avatar group-avatar" :style="{'--avatar-color': grp.color || '#dededb'}">
+              <img v-if="grp.avatarImage" :src="grp.avatarImage" alt="" />
+              <span v-else>{{ grp.name?.slice(0, 1) || '群' }}</span>
+              <i class="group-mark">群</i>
+            </span>
+            <div class="group-chat-info">
+              <strong>{{ grp.name }}</strong>
+              <small>{{ grp.memberIds?.length || 0 }} 位成员</small>
+            </div>
+            <ChevronRight :size="16" :stroke-width="1.8" />
+          </div>
+        </div>
+        <footer>
+          <button type="button" class="group-create-btn" @click="openGroupChatsModal = false; openGroupCreate()">+ 新建群聊</button>
+          <button type="button" @click="openGroupChatsModal = false">关闭</button>
+        </footer>
+      </section>
+    </div>
     <transition name="contacts-fade">
       <div v-if="friendSearchOpen" class="friend-search-overlay">
         <section v-if="!selectedFriend" class="friend-search-page" role="dialog" aria-modal="true" aria-label="搜索人物">
@@ -3758,7 +4492,7 @@ function dismissFriendRequest(request) {
 .chat-app{--ink:#202733;--soft:#788394;--brand:#5278bd;--surface:#fff;position:fixed;inset:0;z-index:20;display:flex;flex-direction:column;overflow:hidden;padding:env(safe-area-inset-top) 0 0;color:var(--ink);font-family:inherit;font-weight:400}.chat-app:has(.moments-page){padding-top:0}.chat-app:has(.moments-page)>.topbar{top:0}.chat-app:has(.moments-page)>.chat-content{padding-top:0}.chat-app button,.chat-app input{font:inherit}.topbar{height:58px;flex:none;display:flex;align-items:center;gap:12px;padding:0 22px}.topbar-title{flex:1;color:#202733;font-size:18px;font-weight:650;letter-spacing:.01em}.back-button{width:40px;height:40px;display:grid;place-items:center;border:0;border-radius:50%;color:#454e5b;background:transparent}.back-button svg{width:20px;fill:none;stroke:currentColor;stroke-width:1.8}.round-action{width:40px;height:40px;display:grid;place-items:center;border:0;border-radius:50%;color:#485568;background:#fff}.round-action svg{width:21px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round}.chat-content{width:min(100%,620px);flex:1;min-height:0;overflow:auto;margin:0 auto;padding:12px 20px 16px;scrollbar-width:thin;scrollbar-color:#d5dbe4 transparent}.welcome{margin:10px 0 18px}.welcome strong{color:#202733}.welcome>span{color:#8993a1;font-size:12px}.chat-list-search{display:flex;align-items:center;gap:10px;margin:0 0 22px;transition:border-color .18s,box-shadow .18s}.chat-list-search:focus-within{border-color:#a9bfdf;box-shadow:0 0 0 3px #5278bd12}.chat-list-search svg{width:18px;flex:none;fill:none;stroke:#8993a1;stroke-width:1.7}.chat-list-search input{min-width:0;flex:1;border:0;outline:0;color:#263143;background:transparent;font-size:13px}.chat-list-search input::placeholder{color:#a0a8b4}.chat-list-search button{width:24px;height:24px;border:0;border-radius:50%;color:#7d8795;background:#eef1f5;font-size:18px;line-height:1}.section-toggle{width:100%;display:flex;align-items:center;gap:8px;padding:0 2px;border:0;color:#737f8f;background:transparent;text-align:left;font-size:13px;font-weight:600;cursor:pointer}.section-toggle>svg{width:15px;fill:none;stroke:#909baa;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}.section-toggle .chevron{transition:transform .18s}.section-toggle .chevron.folded{transform:rotate(-90deg)}.section-toggle small{color:#a2aab5;font-size:11px}.section-toggle .section-end{display:none}.chat-card{overflow:hidden}.conversation{width:100%;display:flex;align-items:center;border:0;border-bottom:1px solid #f0f2f5;text-align:left;cursor:pointer;transition:background .16s}.conversation:last-child{border-bottom:0}.avatar{position:relative;flex:none;display:grid;place-items:center;border:1px solid #e9ecf1;border-radius:50%;background:linear-gradient(145deg,#f7f8fa,var(--avatar-color))}.avatar>span{color:#59677b;font-family:inherit;font-size:17px;font-weight:550}.avatar>img,.contact-avatar img{width:100%;height:100%;position:absolute;inset:0;border-radius:50%;object-fit:cover}.online-dot{position:absolute;right:0;bottom:0;width:12px;height:12px;border:2px solid #fff;border-radius:50%;background:#48b980}.group-mark{position:absolute;right:-2px;bottom:0;width:17px;height:17px;display:grid;place-items:center;border:2px solid white;border-radius:50%;color:#fff;background:#78879a;font-size:7px;font-style:normal}.conversation-copy{min-width:0;flex:1;display:flex;flex-direction:column}.conversation-top,.conversation-bottom{display:flex;align-items:center;justify-content:space-between;gap:10px}.conversation-top strong{overflow:hidden;color:#252e3b;font-weight:620;text-overflow:ellipsis;white-space:nowrap}.conversation-top time{flex:none;color:#9aa3af;font-size:10px;font-variant-numeric:tabular-nums}.conversation-bottom>span{color:#858f9d}.unread-count{min-width:19px;height:19px;flex:none;display:grid;place-items:center;padding:0 5px;border-radius:11px;color:white;background:#557fc5;font-size:10px;font-style:normal;font-variant-numeric:tabular-nums}.no-results{padding:30px 12px;color:#858f9d;text-align:center;font-size:13px}.empty-tab{min-height:50vh;display:flex;flex-direction:column;align-items:center;justify-content:center;color:#4c5665;text-align:center}.empty-icon,.profile-avatar{width:65px;height:65px;display:grid;place-items:center;margin-bottom:16px;border-radius:50%;color:#5278bd;background:#eaf0fa;font-size:23px}.profile-avatar{font-family:Georgia,serif;font-size:20px}.empty-tab h1{margin:0;font-size:22px;font-weight:600}.empty-tab p{margin:8px 0 16px;color:#999a9d;font-size:12px}.empty-action{padding:9px 17px;border:0;border-radius:20px;color:#626367;background:#ffffffd9;font-size:11px}.my-page{min-height:100%;padding:8px 2px 30px;color:#45464a}.my-heading{padding:14px 5px 24px}.my-heading>span,.preference-label{color:#b0aaa3;font-size:9px;letter-spacing:.18em}.my-heading h1{margin:8px 0 5px;color:#424348;font-size:32px;font-weight:650;letter-spacing:-1px}.my-heading p{color:#a3a1a0;font-size:12px}.my-profile-avatar{font-family:Georgia,serif}.profile-sparkle{margin-left:auto;color:#c4b9aa;font-size:18px}.preference-label{display:flex;align-items:center;gap:9px;margin:27px 6px 11px}.preference-label span{color:#8f8d8a;font-size:11px;letter-spacing:0}.preference-card{padding:3px 16px 13px;border-radius:24px}.preference-row{width:100%;min-height:69px;display:flex;align-items:center;gap:12px;border:0;background:transparent;text-align:left;cursor:pointer}.sound-setting-row{position:relative}.sound-toggle{flex:none}.sound-action{flex:none;padding:6px 10px;border:1px solid #34b85a;border-radius:15px;color:#fff;background:#34b85a;font-size:9px;font-weight:600;box-shadow:0 2px 7px #34b85a30}.sound-file-input{display:none}
 .preference-icon{width:26px;height:26px;flex:none;display:grid;place-items:center;color:#4d5b6e;font-size:18px;background:none;border-radius:0}.preference-icon svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}.preference-copy{min-width:0;flex:1;display:flex;flex-direction:column;gap:5px}.preference-copy strong{color:#45464a;font-size:12px;font-weight:600}.preference-copy small{color:#686a6d;font-size:10px}.toggle-pill{width:39px;height:23px;position:relative;flex:none;padding:0;border:0;border-radius:20px;appearance:none;-webkit-appearance:none;background:#e5e3df;transition:background .2s}.toggle-pill:focus-visible{outline:2px solid #9bbda2;outline-offset:2px}.toggle-pill i{width:17px;height:17px;position:absolute;top:3px;left:3px;border-radius:50%;background:#fff;box-shadow:0 1px 4px #5552;transition:transform .2s}.toggle-pill.on{background:#34c759}.toggle-pill.on i{transform:translateX(16px)}.preference-divider{height:1px;margin:0 0 10px 46px;background:#f0efed}.preference-note{display:flex;align-items:center;gap:7px;padding-left:46px;color:#aaa7a3;font-size:9px}.preference-note span{color:#c1b7a9}.my-footer-note{margin:26px 0 0;color:#c3bdb5;text-align:center;font-family:Georgia,serif;font-size:10px;letter-spacing:.06em}.my-config-tools{display:flex;flex-direction:column;gap:0;margin:20px 0 0;padding:3px 16px 13px}.my-config-tools .preference-row{min-height:69px;padding:0;border-bottom:1px solid #f0efed}.my-config-tools .preference-row:last-child{border-bottom:0}.my-config-tools .preference-icon{color:#4d5b6e;background:none}.my-config-tools .preference-copy strong{color:#45464a;font-size:12px;font-weight:600}.my-config-tools .preference-copy small{color:#686a6d;font-size:10px}.config-entry-chevron{flex:none;padding:0 4px;color:#9b9b9c;font-size:25px;font-weight:300;line-height:1}
 .config-sheet{width:min(100%,520px);height:min(82vh,680px);display:flex;flex-direction:column;overflow:hidden;padding:19px 20px 16px;border:1px solid #ffffffd9;border-radius:29px;background:#f5f4f1;box-shadow:0 24px 80px #25252525}.history-actions{display:flex;flex-direction:column;gap:8px}.history-action{display:flex;flex-direction:column;gap:5px;padding:12px 13px;border:1px solid #efede8;border-radius:16px;background:#faf9f7;text-align:left;cursor:pointer}.history-action strong{color:#68645d;font-size:11px;font-weight:600}.history-action span{color:#aaa49b;font-size:9px;line-height:1.5}.history-action.restart strong{color:#ad7770}.history-confirm-overlay{background:#00000026;backdrop-filter:blur(7px);-webkit-backdrop-filter:blur(7px)}.history-confirm-dialog{border-color:#f0f0f0;background:#fff;box-shadow:0 18px 55px #00000024;backdrop-filter:none;-webkit-backdrop-filter:none}.history-confirm-dialog h3{color:#343538}.history-confirm-dialog p{margin:0;color:#77797d;font-size:12px;line-height:1.65}.history-confirm-dialog footer button{color:#55575b;background:#ededee}.history-confirm-dialog .history-confirm-delete{color:#55575b;background:#e5e5e7}
-.memory-icon,.couple-icon,.status-icon,.history-icon,.image-setting-card .image-icon,.image-quality-icon{color:#fff!important;background:#85898e!important}.history-icon{color:#dd8075;background:#fff0ed}.remark-setting-card .chat-setting-copy{align-items:stretch}.chat-remark-input{width:100%;height:36px;box-sizing:border-box;margin-top:5px;padding:0 11px;border:1px solid #e8e7e3;border-radius:12px;outline:0;color:#55565a;background:#f8f8f6;box-shadow:inset 0 1px 3px #55555508;font:inherit;font-size:11px;transition:border-color .18s,box-shadow .18s,background .18s}.chat-remark-input::placeholder{color:#b3b2ae}.chat-remark-input:focus{border-color:#b8d7c0;background:#fff;box-shadow:0 0 0 3px #7bc88b1c}.memory-setting-card .memory-input-wrap{width:91px;height:36px;flex:none;gap:4px;padding:0 9px;border-radius:15px;background:#f5f5f3}.memory-input-wrap input{width:100%;min-width:0;border:0;outline:0;color:#595a5d;background:transparent;font:inherit;font-size:13px}.memory-input-wrap span{flex:none;color:#97989a;font-size:10px}.image-setting-card .image-icon{color:#6f9dcb;background:#edf5ff}.image-quality-setting-card{align-items:flex-start}.image-quality-icon{color:#9b85c8;background:#f3efff}.image-quality-setting-card select{width:100%;height:34px;margin-top:4px;padding:0 9px;border:1px solid #e8e7e3;border-radius:11px;outline:0;color:#68696c;background:#fff;font:inherit;font-size:11px}.hidden-image-input{display:none}.image-message-card{display:block;width:min(280px,100%);padding:0;border:0;border-radius:13px;overflow:hidden;background:#f2f2f2;cursor:zoom-in}.image-preview-overlay{align-items:center}.image-preview-close{position:absolute;top:calc(env(safe-area-inset-top) + 18px);right:18px;width:36px;height:36px;border:0;border-radius:50%;color:#555;background:#fff;font-size:25px;line-height:1;cursor:pointer}.image-preview-dialog{max-width:min(94vw,700px);max-height:90vh;padding:8px;border-radius:18px;background:#fff}.image-preview-dialog img{display:block;max-width:100%;max-height:82vh;object-fit:contain;border-radius:12px}.toggle-switch{width:43px;height:26px;position:relative;flex:none;padding:0;border:0;border-radius:16px;background:#e7e7e5;cursor:pointer;transition:background .2s}.toggle-switch i{width:20px;height:20px;position:absolute;top:3px;left:3px;border-radius:50%;background:#fff;box-shadow:0 1px 4px #5552;transition:transform .2s}.toggle-switch.on{background:#34c759}.toggle-switch.on i{transform:translateX(17px)}.history-setting-card{flex-wrap:wrap}.history-setting-card .chat-setting-copy{flex-basis:calc(100% - 60px)}.memory-panel{padding:17px}.contacts-overlay{position:fixed;inset:0;z-index:30;display:flex;justify-content:center;align-items:stretch;padding:0 12px;background:#28282a38;backdrop-filter:blur(8px)}.contacts-page{width:min(100%,560px);display:flex;flex-direction:column;margin:auto;max-height:min(90dvh,760px);padding:19px 20px 16px;border:1px solid #ffffffd9;border-radius:28px;background:#f5f4f2;box-shadow:0 24px 80px #25252525}.contacts-header{display:grid;grid-template-columns:40px 1fr 40px;align-items:center}.contacts-header>button{width:34px;height:34px;border:0;border-radius:50%;color:#76777a;background:#ffffffc9;font-size:27px;line-height:1;cursor:pointer}.contacts-header>div{text-align:center}.contacts-header>div>span{color:#aaa9a5;font-size:8px;letter-spacing:.18em}.contacts-header h2{margin:3px 0 0;color:#4c4d50;font-size:19px;font-weight:600}.contacts-header>i{width:34px}.contacts-intro{margin:16px 0 13px;color:#929294;text-align:center;font-size:11px}.contact-search{height:46px;flex:none;margin-bottom:10px;border-color:#fff;border-radius:25px;background:#fff}.contact-results{flex:1;min-height:100px;overflow:auto}.contact-row{width:100%;min-height:68px;display:flex;align-items:center;gap:11px;padding:8px 3px;border:0;border-bottom:1px solid #e8e7e4;background:transparent;text-align:left;cursor:pointer}.contact-avatar{width:45px;height:45px;position:relative;flex:none;display:grid;place-items:center;overflow:hidden;border-radius:50%;color:#696a6c;background:linear-gradient(145deg,#fff,var(--avatar-color));font-family:Georgia,serif;font-size:16px}.contact-copy{min-width:0;flex:1;display:flex;flex-direction:column;gap:4px}.contact-copy strong{overflow:hidden;color:#4c4d50;font-size:12px;font-weight:550;text-overflow:ellipsis;white-space:nowrap}.contact-copy small{overflow:hidden;color:#a2a2a3;font-size:10px;text-overflow:ellipsis;white-space:nowrap}.contact-add{padding:6px 10px;border:1px solid #e1dfda;border-radius:18px;color:#767772;background:#ffffffa8;font-size:9px;white-space:nowrap}.contact-add.added{border-color:#e8e7e4;color:#aaa9a5;background:transparent}.contacts-empty{min-height:190px;display:flex;flex-direction:column;align-items:center;justify-content:center;color:#858589;text-align:center}.contacts-empty>span{width:42px;height:42px;display:grid;place-items:center;margin-bottom:10px;border-radius:50%;color:#aaa99e;background:#ffffffc9;font-size:18px}.contacts-empty strong{font-size:12px;font-weight:550}.contacts-empty p{max-width:240px;margin:6px 0;color:#a3a3a4;font-size:10px;line-height:1.6}.contacts-done{height:40px;flex:none;margin-top:12px;border:0;border-radius:22px;color:#5d5e60;background:#e6e5e2;font-size:11px;cursor:pointer}.contacts-fade-enter-active,.contacts-fade-leave-active{transition:opacity .2s,transform .2s}.contacts-fade-enter-from,.contacts-fade-leave-to{opacity:0;transform:translateY(8px)}.bottom-area{flex:none}.bottom-tools{display:flex;align-items:center;gap:12px;margin-bottom:8px}.news-search{height:62px;min-width:0;flex:1;display:flex;align-items:center;gap:15px;padding:0 20px;border:1px solid #ffffff;border-radius:36px;color:#696a6d;background:#ffffffd9;box-shadow:0 8px 25px #3333330a;text-align:left;cursor:pointer}.news-search svg{width:25px;height:25px;flex:none;fill:none;stroke:#333438;stroke-width:1.8;stroke-linecap:round}.news-search span{font-size:15px}.compose-fab{width:62px;height:62px;flex:none;display:grid;place-items:center;border:1px solid #ffffff;border-radius:50%;color:#52545a;background:#ffffffdf;box-shadow:0 8px 25px #3333330a;cursor:pointer}.compose-fab svg{width:27px;fill:currentColor;stroke:currentColor;stroke-width:1.2;stroke-linecap:round;stroke-linejoin:round}.compose-fab svg path:first-child{stroke:none}.bottom-nav{display:grid;grid-template-columns:repeat(3,1fr);align-items:center}.bottom-nav button{cursor:pointer}.conversation-overlay{position:fixed;inset:0;z-index:25;display:flex;justify-content:center}.conversation-page{width:min(100%,620px);height:100%;display:flex;flex-direction:column;padding:calc(env(safe-area-inset-top) + 24px) 24px calc(env(safe-area-inset-bottom) + 30px)}.conversation-header{height:96px;position:relative;flex:none;display:flex;align-items:flex-start;justify-content:space-between}.conversation-header .back-button,.dialog-more{width:54px;height:54px;display:grid;place-items:center;border:0;border-radius:50%;color:#08090a;background:#fff;box-shadow:0 8px 28px #0000000d;cursor:pointer}.conversation-header .back-button svg{width:30px;fill:none;stroke:currentColor;stroke-width:3;stroke-linecap:round;stroke-linejoin:round}.conversation-identity{position:absolute;left:50%;top:13px;display:flex;flex-direction:column;align-items:center;transform:translateX(-50%);z-index:2}.conversation-identity.couple-mode{top:8px;display:grid;grid-template-columns:76px 112px 76px;grid-template-rows:76px auto;column-gap:5px;row-gap:0;justify-items:center;align-items:center}.dialog-avatar{width:94px;height:94px;position:relative;display:grid;place-items:center;overflow:hidden;border-radius:50%;background:#9caecc}.couple-mode .dialog-avatar{width:76px;height:76px}.dialog-avatar img{width:100%;height:100%;position:absolute;inset:0;object-fit:cover}.dialog-avatar>svg{width:100%;height:100%}.couple-avatar{background-color:#e7e3dd;background-image:linear-gradient(145deg,#ede8e1,#d8d8d2);background-position:center;background-size:cover;color:#77736d;font-size:23px}.heartbeat-wave{width:112px;height:64px;display:flex;align-items:center;justify-content:center;gap:3px;grid-column:2;grid-row:1}.heartbeat-wave i{width:3px;height:6px;flex:none;border-radius:3px;background:#171717;transform-origin:center;animation:heartbeat-wave 1.1s cubic-bezier(.36,0,.64,1) infinite}.heartbeat-wave i:nth-child(1),.heartbeat-wave i:nth-child(11){height:5px;animation-delay:.02s}.heartbeat-wave i:nth-child(2),.heartbeat-wave i:nth-child(10){height:10px;animation-delay:.07s}.heartbeat-wave i:nth-child(3),.heartbeat-wave i:nth-child(9){height:17px;animation-delay:.12s}.heartbeat-wave i:nth-child(4),.heartbeat-wave i:nth-child(8){height:27px;animation-delay:.17s}.heartbeat-wave i:nth-child(5),.heartbeat-wave i:nth-child(7){height:40px;animation-delay:.22s}.heartbeat-wave i:nth-child(6){height:52px;animation-delay:.27s}@keyframes heartbeat-wave{0%,100%{transform:scaleY(.24);opacity:.45}50%{transform:scaleY(1);opacity:1}}.couple-mode .character-avatar{grid-column:1;grid-row:1}.couple-mode .couple-avatar{grid-column:3;grid-row:1}.couple-mode .identity-name{grid-column:1 / 4;grid-row:2;margin-top:-2px}.identity-name{position:relative;display:flex;align-items:center;margin-top:-8px;padding:7px 14px 8px 19px;border:1px solid #ffffffd9;outline:0;appearance:none;-webkit-appearance:none;border-radius:30px;color:#08090a;background:linear-gradient(135deg,#ffffffed,#f8f8f8d9);box-shadow:0 5px 22px #0000000a;backdrop-filter:blur(18px) saturate(1.35);-webkit-backdrop-filter:blur(18px) saturate(1.35);font-family:inherit;font-size:19px;font-weight:750;white-space:nowrap;cursor:pointer}.identity-name:focus-visible{outline:2px solid #d8d8d8;outline-offset:2px}.identity-name i{margin-left:5px;color:#aeb1b3;font-size:25px;font-style:normal}.dialog-more svg{width:31px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}.message-list{flex:1;min-height:0;overflow:auto;padding:111px 0 18px;scrollbar-width:none}.load-older-messages{display:block;margin:0 auto 14px;padding:2px 0;border:0;color:#8d8d91;background:transparent;font:inherit;font-size:11px;line-height:1.3;cursor:pointer}.day-label{display:none}.message-row{width:100%;min-width:0;display:flex;align-items:flex-end;gap:0;margin:0 0 12px}.message-row.them{justify-content:flex-start}.message-row.me{justify-content:flex-end;flex-wrap:wrap}.tiny-avatar{display:none}.message-content-stack{width:88%;max-width:88%;min-width:0;flex:0 1 88%;display:flex;flex-direction:column;align-items:flex-start;gap:7px}.message-row.them .message-content-stack{min-width:0}.message-row.me .message-content-stack{align-items:flex-end}.message-bubble{position:relative;display:block;box-sizing:border-box;width:fit-content;max-width:100%;min-width:0;flex:0 1 auto;margin:0;padding:13px 17px;border-radius:27px;color:#111;background:#e9e9eb;font-family:inherit;font-size:18px;font-weight:500;line-height:1.4;overflow-wrap:anywhere}.character-status-card{width:min(270px,100%);display:flex;flex-direction:column;gap:9px;padding:11px 13px;border:1px solid #eeece8;border-radius:20px;background:linear-gradient(145deg,#fbfaf8,#f3f1ed);box-shadow:0 5px 16px #71695c0d;animation:status-card-in .2s ease-out}.status-card-heading{display:flex;align-items:center;justify-content:space-between;margin-bottom:1px;color:#aaa39a;font-size:8px;letter-spacing:.16em}.status-card-heading i{color:#b8ad9d;font-size:12px;font-style:normal}.status-metric{display:grid;grid-template-columns:47px 1fr 24px;align-items:center;gap:8px;color:#817c74;font-size:9px}.status-metric strong{color:#777169;text-align:right;font-size:9px;font-weight:600;font-variant-numeric:tabular-nums}.status-track{height:5px;overflow:hidden;border-radius:8px;background:#e9e6e0}.status-track i{height:100%;display:block;border-radius:inherit;background:#b5bfae;transition:width .35s ease}.status-metric.anger .status-track i{background:#d1b2a9}.status-metric.sadness .status-track i{background:#b2bdc9}@keyframes status-card-in{from{opacity:0;transform:translateY(-4px) scale(.98)}to{opacity:1;transform:translateY(0) scale(1)}}.message-row.them .message-bubble:after,.message-row.me .message-bubble:after{content:"";position:absolute;bottom:-7px;width:17px;height:18px;background:inherit;clip-path:path("M 0 0 C 1 8 4 13 17 18 C 11 13 10 7 10 0 Z");pointer-events:none}.message-row.them.has-tail .message-bubble:after,.message-row.me.has-tail .message-bubble:after{display:block}.message-row.them:not(.has-tail) .message-bubble:after,.message-row.me:not(.has-tail) .message-bubble:after{display:none}.message-row.them .message-bubble:after{left:7px;transform:scaleX(-1)}.message-row.me .message-bubble{border-radius:27px;color:#fff;background:#35a9ed}.message-row.me .message-bubble:after{right:7px}.message-row time{display:none}.message-row.me time{display:block;flex-basis:100%;padding:4px 8px 0 0;color:#8d8d91;text-align:right;font-size:13px;font-weight:600}.message-row.me .delivery-status{display:block;flex-basis:100%;margin-top:-4px;padding-right:8px;color:#99999d;text-align:right;font-size:11px;font-weight:500}/* 朋友圈动态：白色卡片，细分割，操作栏为图标与数字 */
+.memory-icon,.couple-icon,.status-icon,.history-icon,.image-setting-card .image-icon,.image-quality-icon{color:#fff!important;background:#85898e!important}.history-icon{color:#dd8075;background:#fff0ed}.remark-setting-card .chat-setting-copy{align-items:stretch}.chat-remark-input{width:100%;height:36px;box-sizing:border-box;margin-top:5px;padding:0 11px;border:1px solid #e8e7e3;border-radius:12px;outline:0;color:#55565a;background:#f8f8f6;box-shadow:inset 0 1px 3px #55555508;font:inherit;font-size:11px;transition:border-color .18s,box-shadow .18s,background .18s}.chat-remark-input::placeholder{color:#b3b2ae}.chat-remark-input:focus{border-color:#b8d7c0;background:#fff;box-shadow:0 0 0 3px #7bc88b1c}.memory-setting-card .memory-input-wrap{width:91px;height:36px;flex:none;gap:4px;padding:0 9px;border-radius:15px;background:#f5f5f3}.memory-input-wrap input{width:100%;min-width:0;border:0;outline:0;color:#595a5d;background:transparent;font:inherit;font-size:13px}.memory-input-wrap span{flex:none;color:#97989a;font-size:10px}.image-setting-card .image-icon{color:#6f9dcb;background:#edf5ff}.image-quality-setting-card{align-items:flex-start}.image-quality-icon{color:#9b85c8;background:#f3efff}.image-quality-setting-card select{width:100%;height:34px;margin-top:4px;padding:0 9px;border:1px solid #e8e7e3;border-radius:11px;outline:0;color:#68696c;background:#fff;font:inherit;font-size:11px}.hidden-image-input{display:none}.image-message-card{display:block;width:min(280px,100%);padding:0;border:0;border-radius:13px;overflow:hidden;background:#f2f2f2;cursor:zoom-in}.image-preview-overlay{align-items:center}.image-preview-close{position:absolute;top:calc(env(safe-area-inset-top) + 18px);right:18px;width:36px;height:36px;border:0;border-radius:50%;color:#555;background:#fff;font-size:25px;line-height:1;cursor:pointer}.image-preview-dialog{max-width:min(94vw,700px);max-height:90vh;padding:8px;border-radius:18px;background:#fff}.image-preview-dialog img{display:block;max-width:100%;max-height:82vh;object-fit:contain;border-radius:12px}.toggle-switch{width:43px;height:26px;position:relative;flex:none;padding:0;border:0;border-radius:16px;background:#e7e7e5;cursor:pointer;transition:background .2s}.toggle-switch i{width:20px;height:20px;position:absolute;top:3px;left:3px;border-radius:50%;background:#fff;box-shadow:0 1px 4px #5552;transition:transform .2s}.toggle-switch.on{background:#34c759}.toggle-switch.on i{transform:translateX(17px)}.history-setting-card{flex-wrap:wrap}.history-setting-card .chat-setting-copy{flex-basis:calc(100% - 60px)}.memory-panel{padding:17px}.contacts-overlay{position:fixed;inset:0;z-index:30;display:flex;justify-content:center;align-items:stretch;padding:0 12px;background:#28282a38;backdrop-filter:blur(8px)}.contacts-page{width:min(100%,560px);display:flex;flex-direction:column;margin:auto;max-height:min(90dvh,760px);padding:19px 20px 16px;border:1px solid #ffffffd9;border-radius:28px;background:#f5f4f2;box-shadow:0 24px 80px #25252525}.contacts-header{display:grid;grid-template-columns:40px 1fr 40px;align-items:center}.contacts-header>button{width:34px;height:34px;border:0;border-radius:50%;color:#76777a;background:#ffffffc9;font-size:27px;line-height:1;cursor:pointer}.contacts-header>div{text-align:center}.contacts-header>div>span{color:#aaa9a5;font-size:8px;letter-spacing:.18em}.contacts-header h2{margin:3px 0 0;color:#4c4d50;font-size:19px;font-weight:600}.contacts-header>i{width:34px}.contacts-intro{margin:16px 0 13px;color:#929294;text-align:center;font-size:11px}.contact-search{height:46px;flex:none;margin-bottom:10px;border-color:#fff;border-radius:25px;background:#fff}.contact-results{flex:1;min-height:100px;overflow:auto}.contact-row{width:100%;min-height:68px;display:flex;align-items:center;gap:11px;padding:8px 3px;border:0;border-bottom:1px solid #e8e7e4;background:transparent;text-align:left;cursor:pointer}.contact-avatar{width:45px;height:45px;position:relative;flex:none;display:grid;place-items:center;overflow:hidden;border-radius:50%;color:#696a6c;background:linear-gradient(145deg,#fff,var(--avatar-color));font-family:Georgia,serif;font-size:16px}.contact-copy{min-width:0;flex:1;display:flex;flex-direction:column;gap:4px}.contact-copy strong{overflow:hidden;color:#4c4d50;font-size:12px;font-weight:550;text-overflow:ellipsis;white-space:nowrap}.contact-copy small{overflow:hidden;color:#a2a2a3;font-size:10px;text-overflow:ellipsis;white-space:nowrap}.contact-add{padding:6px 10px;border:1px solid #e1dfda;border-radius:18px;color:#767772;background:#ffffffa8;font-size:9px;white-space:nowrap}.contact-add.added{border-color:#e8e7e4;color:#aaa9a5;background:transparent}.contacts-empty{min-height:190px;display:flex;flex-direction:column;align-items:center;justify-content:center;color:#858589;text-align:center}.contacts-empty>span{width:42px;height:42px;display:grid;place-items:center;margin-bottom:10px;border-radius:50%;color:#aaa99e;background:#ffffffc9;font-size:18px}.contacts-empty strong{font-size:12px;font-weight:550}.contacts-empty p{max-width:240px;margin:6px 0;color:#a3a3a4;font-size:10px;line-height:1.6}.contacts-done{height:40px;flex:none;margin-top:12px;border:0;border-radius:22px;color:#5d5e60;background:#e6e5e2;font-size:11px;cursor:pointer}.contacts-fade-enter-active,.contacts-fade-leave-active{transition:opacity .2s,transform .2s}.contacts-fade-enter-from,.contacts-fade-leave-to{opacity:0;transform:translateY(8px)}.bottom-area{flex:none}.bottom-tools{display:flex;align-items:center;gap:12px;margin-bottom:8px}.news-search{height:62px;min-width:0;flex:1;display:flex;align-items:center;gap:15px;padding:0 20px;border:1px solid #ffffff;border-radius:36px;color:#696a6d;background:#ffffffd9;box-shadow:0 8px 25px #3333330a;text-align:left;cursor:pointer}.news-search svg{width:25px;height:25px;flex:none;fill:none;stroke:#333438;stroke-width:1.8;stroke-linecap:round}.news-search span{font-size:15px}.compose-fab{width:62px;height:62px;flex:none;display:grid;place-items:center;border:1px solid #ffffff;border-radius:50%;color:#52545a;background:#ffffffdf;box-shadow:0 8px 25px #3333330a;cursor:pointer}.compose-fab svg{width:27px;fill:currentColor;stroke:currentColor;stroke-width:1.2;stroke-linecap:round;stroke-linejoin:round}.compose-fab svg path:first-child{stroke:none}.bottom-nav{display:grid;grid-template-columns:repeat(4,1fr);align-items:center}.bottom-nav button{cursor:pointer}.conversation-overlay{position:fixed;inset:0;z-index:25;display:flex;justify-content:center}.conversation-page{width:min(100%,620px);height:100%;display:flex;flex-direction:column;padding:calc(env(safe-area-inset-top) + 24px) 24px calc(env(safe-area-inset-bottom) + 30px)}.conversation-header{height:96px;position:relative;flex:none;display:flex;align-items:flex-start;justify-content:space-between}.conversation-header .back-button,.dialog-more{width:54px;height:54px;display:grid;place-items:center;border:0;border-radius:50%;color:#08090a;background:#fff;box-shadow:0 8px 28px #0000000d;cursor:pointer}.conversation-header .back-button svg{width:30px;fill:none;stroke:currentColor;stroke-width:3;stroke-linecap:round;stroke-linejoin:round}.conversation-identity{position:absolute;left:50%;top:13px;display:flex;flex-direction:column;align-items:center;transform:translateX(-50%);z-index:2}.conversation-identity.couple-mode{top:8px;display:grid;grid-template-columns:76px 112px 76px;grid-template-rows:76px auto;column-gap:5px;row-gap:0;justify-items:center;align-items:center}.dialog-avatar{width:94px;height:94px;position:relative;display:grid;place-items:center;overflow:hidden;border-radius:50%;background:#9caecc}.couple-mode .dialog-avatar{width:76px;height:76px}.dialog-avatar img{width:100%;height:100%;position:absolute;inset:0;object-fit:cover}.dialog-avatar>svg{width:100%;height:100%}.couple-avatar{background-color:#e7e3dd;background-image:linear-gradient(145deg,#ede8e1,#d8d8d2);background-position:center;background-size:cover;color:#77736d;font-size:23px}.heartbeat-wave{width:112px;height:64px;display:flex;align-items:center;justify-content:center;gap:3px;grid-column:2;grid-row:1}.heartbeat-wave i{width:3px;height:6px;flex:none;border-radius:3px;background:#171717;transform-origin:center;animation:heartbeat-wave 1.1s cubic-bezier(.36,0,.64,1) infinite}.heartbeat-wave i:nth-child(1),.heartbeat-wave i:nth-child(11){height:5px;animation-delay:.02s}.heartbeat-wave i:nth-child(2),.heartbeat-wave i:nth-child(10){height:10px;animation-delay:.07s}.heartbeat-wave i:nth-child(3),.heartbeat-wave i:nth-child(9){height:17px;animation-delay:.12s}.heartbeat-wave i:nth-child(4),.heartbeat-wave i:nth-child(8){height:27px;animation-delay:.17s}.heartbeat-wave i:nth-child(5),.heartbeat-wave i:nth-child(7){height:40px;animation-delay:.22s}.heartbeat-wave i:nth-child(6){height:52px;animation-delay:.27s}@keyframes heartbeat-wave{0%,100%{transform:scaleY(.24);opacity:.45}50%{transform:scaleY(1);opacity:1}}.couple-mode .character-avatar{grid-column:1;grid-row:1}.couple-mode .couple-avatar{grid-column:3;grid-row:1}.couple-mode .identity-name{grid-column:1 / 4;grid-row:2;margin-top:-2px}.identity-name{position:relative;display:flex;align-items:center;margin-top:-8px;padding:7px 14px 8px 19px;border:1px solid #ffffffd9;outline:0;appearance:none;-webkit-appearance:none;border-radius:30px;color:#08090a;background:linear-gradient(135deg,#ffffffed,#f8f8f8d9);box-shadow:0 5px 22px #0000000a;backdrop-filter:blur(18px) saturate(1.35);-webkit-backdrop-filter:blur(18px) saturate(1.35);font-family:inherit;font-size:19px;font-weight:750;white-space:nowrap;cursor:pointer}.identity-name:focus-visible{outline:2px solid #d8d8d8;outline-offset:2px}.identity-name i{margin-left:5px;color:#aeb1b3;font-size:25px;font-style:normal}.dialog-more svg{width:31px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}.message-list{flex:1;min-height:0;overflow:auto;padding:111px 0 18px;scrollbar-width:none}.load-older-messages{display:block;margin:0 auto 14px;padding:2px 0;border:0;color:#8d8d91;background:transparent;font:inherit;font-size:11px;line-height:1.3;cursor:pointer}.day-label{display:none}.message-row{width:100%;min-width:0;display:flex;align-items:flex-end;gap:0;margin:0 0 12px}.message-row.them{justify-content:flex-start}.message-row.me{justify-content:flex-end;flex-wrap:wrap}.tiny-avatar{display:none}.message-content-stack{width:88%;max-width:88%;min-width:0;flex:0 1 88%;display:flex;flex-direction:column;align-items:flex-start;gap:7px}.message-row.them .message-content-stack{min-width:0}.message-row.me .message-content-stack{align-items:flex-end}.message-bubble{position:relative;display:block;box-sizing:border-box;width:fit-content;max-width:100%;min-width:0;flex:0 1 auto;margin:0;padding:13px 17px;border-radius:27px;color:#111;background:#e9e9eb;font-family:inherit;font-size:18px;font-weight:500;line-height:1.4;overflow-wrap:anywhere}.character-status-card{width:min(270px,100%);display:flex;flex-direction:column;gap:9px;padding:11px 13px;border:1px solid #eeece8;border-radius:20px;background:linear-gradient(145deg,#fbfaf8,#f3f1ed);box-shadow:0 5px 16px #71695c0d;animation:status-card-in .2s ease-out}.status-card-heading{display:flex;align-items:center;justify-content:space-between;margin-bottom:1px;color:#aaa39a;font-size:8px;letter-spacing:.16em}.status-card-heading i{color:#b8ad9d;font-size:12px;font-style:normal}.status-metric{display:grid;grid-template-columns:47px 1fr 24px;align-items:center;gap:8px;color:#817c74;font-size:9px}.status-metric strong{color:#777169;text-align:right;font-size:9px;font-weight:600;font-variant-numeric:tabular-nums}.status-track{height:5px;overflow:hidden;border-radius:8px;background:#e9e6e0}.status-track i{height:100%;display:block;border-radius:inherit;background:#b5bfae;transition:width .35s ease}.status-metric.anger .status-track i{background:#d1b2a9}.status-metric.sadness .status-track i{background:#b2bdc9}@keyframes status-card-in{from{opacity:0;transform:translateY(-4px) scale(.98)}to{opacity:1;transform:translateY(0) scale(1)}}.message-row.them .message-bubble:after,.message-row.me .message-bubble:after{content:"";position:absolute;bottom:-7px;width:17px;height:18px;background:inherit;clip-path:path("M 0 0 C 1 8 4 13 17 18 C 11 13 10 7 10 0 Z");pointer-events:none}.message-row.them.has-tail .message-bubble:after,.message-row.me.has-tail .message-bubble:after{display:block}.message-row.them:not(.has-tail) .message-bubble:after,.message-row.me:not(.has-tail) .message-bubble:after{display:none}.message-row.them .message-bubble:after{left:7px;transform:scaleX(-1)}.message-row.me .message-bubble{border-radius:27px;color:#fff;background:#35a9ed}.message-row.me .message-bubble:after{right:7px}.message-row time{display:none}.message-row.me time{display:block;flex-basis:100%;padding:4px 8px 0 0;color:#8d8d91;text-align:right;font-size:13px;font-weight:600}.message-row.me .delivery-status{display:block;flex-basis:100%;margin-top:-4px;padding-right:8px;color:#99999d;text-align:right;font-size:11px;font-weight:500}/* 朋友圈动态：白色卡片，细分割，操作栏为图标与数字 */
 .moment-trash-button {
   width: 28px;
   height: 28px;
@@ -4449,28 +5183,24 @@ function dismissFriendRequest(request) {
 
 .topbar .back-button,.topbar .round-action{width:45px;height:45px;padding:0;border:0;border-radius:0;color:#44464a;background:transparent;box-shadow:none;filter:none;backdrop-filter:none;-webkit-backdrop-filter:none}
 .topbar .back-button:active,.topbar .round-action:active{background:transparent;box-shadow:none;transform:none}
-.chat-app{--bottom-nav-height:calc(74px + env(safe-area-inset-bottom, 0px));--bottom-nav-surface:#fbfcfa}
+.chat-app{--bottom-nav-height:calc(50px + env(safe-area-inset-bottom, 0px));--bottom-nav-surface:#fbfcfa}
 .chat-app.chat-list-home{--bottom-nav-surface:#fafafa}
 .chat-app:has(>.chat-content>.moments-page){--moments-surface-rgb:246 246 246;--bottom-nav-surface:rgb(var(--moments-surface-rgb))}
-.chat-app>.chat-content{padding-bottom:calc(var(--bottom-nav-height) + 16px);scroll-padding-bottom:var(--bottom-nav-height)}
+.chat-app>.chat-content{padding-bottom:calc(var(--bottom-nav-height) + 12px);scroll-padding-bottom:var(--bottom-nav-height)}
 .chat-app:has(.moments-page)>.chat-content{overflow:hidden;padding-bottom:0}
-.chat-app .moments-page{padding-bottom:calc(var(--bottom-nav-height) + 8px);scroll-padding-bottom:var(--bottom-nav-height)}
+.chat-app .moments-page{padding-bottom:calc(var(--bottom-nav-height) + 6px);scroll-padding-bottom:var(--bottom-nav-height)}
 .bottom-area{position:absolute;inset:auto 0 0;z-index:4;width:100%;margin:0;padding:0;pointer-events:none}
-.bottom-nav{width:100%;height:var(--bottom-nav-height);box-sizing:border-box;padding:5px 20px calc(3px + env(safe-area-inset-bottom, 0px));border:0;border-radius:0;background:var(--bottom-nav-surface);box-shadow:none;backdrop-filter:none;-webkit-backdrop-filter:none}
-.bottom-nav button{pointer-events:auto}
-.bottom-nav button{min-width:0;height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:0;border:0;border-radius:0;background:transparent;font:inherit;line-height:1.2;transition:color .2s,transform .2s}
-.bottom-nav button.selected{background:transparent;box-shadow:none}
-.bottom-nav button svg{fill:none;stroke:currentColor;stroke-linecap:round;stroke-linejoin:round}
-.bottom-nav button span{display:block}
+.bottom-nav{width:100%;height:var(--bottom-nav-height);box-sizing:border-box;display:grid;grid-template-columns:repeat(4,1fr);align-items:center;padding:2px 4px calc(2px + env(safe-area-inset-bottom, 0px));border:0;border-radius:0;background:var(--bottom-nav-surface);box-shadow:none;backdrop-filter:none;-webkit-backdrop-filter:none}
+.bottom-nav button{pointer-events:auto;min-width:0;width:100%;height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:0 2px;margin:0;border:0;border-radius:0;background:transparent;font:inherit;line-height:1.2;gap:2px;color:#a0a5a3;font-size:10px;white-space:nowrap;transition:color .2s,transform .2s}
+.bottom-nav button.selected{background:transparent;box-shadow:none;color:#607a70}
+.bottom-nav button svg{display:block;width:20px;height:20px;flex:none}
+.bottom-nav button span{display:block;font-size:10px;line-height:1.1}
 .bottom-nav button:active{transform:scale(.94)}
 /* 顶部轻量图标和与浅色界面协调的底部导航。 */
 .chat-list-home .chat-list-back-button,.chat-list-home .topbar .chat-list-search-action{width:44px;height:44px;border:0;border-radius:0;color:#555b5e;background:transparent;box-shadow:none;backdrop-filter:none;-webkit-backdrop-filter:none}
 .chat-list-home .chat-list-back-button{margin-left:-10px;margin-right:4px}
 .chat-list-home .chat-list-back-button svg,.chat-list-home .chat-list-search-action svg{width:21px;height:21px;stroke-width:1.7}
 .chat-list-home .chat-list-back-button:active,.chat-list-home .topbar .chat-list-search-action:active{opacity:.55;transform:scale(.94)}
-.bottom-nav button{gap:3px;color:#a0a5a3;font-size:10px}
-.bottom-nav button.selected{color:#607a70}
-.bottom-nav button svg{width:21px;height:21px;stroke-width:1.6}
 .bottom-nav button:focus-visible,.chat-list-back-button:focus-visible,.chat-list-search-action:focus-visible{outline:2px solid #9bb4a9;outline-offset:-3px;border-radius:8px}
 /* 聊天列表右上角的创建群聊按钮，位于搜索按钮左侧，外观与搜索按钮一致。 */
 
@@ -5412,4 +6142,835 @@ function dismissFriendRequest(request) {
 .status-battery-value{min-width:44px;text-align:right;font-size:14px;font-weight:600;font-variant-numeric:tabular-nums;color:#1d1d1f}
 @keyframes status-glass-in{from{opacity:0}to{opacity:1}}
 @media (prefers-reduced-motion:reduce){.status-glass-overlay{animation:none}}
+/* 通讯录 / 联系人页面与分组样式 - 纯平扁平无卡片设计 */
+.contacts-bar-title h2 {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 700;
+  color: #1c1c1e;
+  letter-spacing: -0.3px;
+}
+.contacts-menu-list {
+  display: flex;
+  flex-direction: column;
+  margin: 0 0 10px;
+}
+.contacts-menu-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 4px;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+  transition: background 0.15s ease;
+}
+.contacts-menu-row:active {
+  background: rgba(0, 0, 0, 0.03);
+}
+.contacts-menu-icon {
+  width: 38px;
+  height: 38px;
+  border-radius: 10px;
+  display: grid;
+  place-items: center;
+  color: #fff;
+  flex: none;
+}
+/* + New Friends 图标：纯色无渐变无阴影 */
+.contacts-menu-icon.new-friends-icon {
+  background: #fa8c16;
+}
+/* 群聊图标：纯色无渐变无阴影 */
+.contacts-menu-icon.group-chats-icon {
+  background: #2aae67;
+}
+.contacts-menu-info {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  flex: 1;
+  min-width: 0;
+}
+.contacts-menu-info strong {
+  font-size: 14.5px;
+  font-weight: 600;
+  color: #1f2329;
+}
+.contacts-menu-info small {
+  font-size: 11.5px;
+  color: #86909c;
+}
+.contacts-badge {
+  padding: 1px 6px;
+  border-radius: 10px;
+  background: #ff4d4f;
+  color: #fff;
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 14px;
+  margin-right: 2px;
+}
+.contacts-menu-arrow {
+  color: #c0c4cc;
+  flex: none;
+}
+
+/* Grouping filter bar - 半透明浅灰色圆角胶囊样式，小巧精致，无黑色 */
+.contacts-groups-container {
+  margin: 6px 0 10px;
+}
+.contacts-groups-bar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  overflow-x: auto;
+  padding: 2px 0 4px;
+  scrollbar-width: none;
+}
+.contacts-groups-bar::-webkit-scrollbar {
+  display: none;
+}
+.group-filter-pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 3px 9px;
+  border-radius: 9999px;
+  border: 0;
+  background: rgba(0, 0, 0, 0.04);
+  color: rgba(0, 0, 0, 0.55);
+  font: inherit;
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 1.2;
+  white-space: nowrap;
+  cursor: pointer;
+  box-shadow: none;
+  transition: background 0.15s ease, color 0.15s ease;
+}
+.group-filter-pill:hover {
+  background: rgba(0, 0, 0, 0.06);
+}
+.group-filter-pill.active {
+  background: rgba(0, 0, 0, 0.085);
+  color: rgba(0, 0, 0, 0.85);
+  font-weight: 600;
+  box-shadow: none;
+}
+.group-filter-pill small {
+  opacity: 0.65;
+  font-size: 9.5px;
+  margin-left: 2px;
+}
+.group-filter-add {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 3px 8px;
+  border-radius: 9999px;
+  border: 0;
+  background: rgba(0, 0, 0, 0.03);
+  color: rgba(0, 0, 0, 0.45);
+  font: inherit;
+  font-size: 10.5px;
+  line-height: 1.2;
+  white-space: nowrap;
+  cursor: pointer;
+  box-shadow: none;
+  transition: background 0.15s ease, color 0.15s ease;
+}
+.group-filter-add:hover {
+  background: rgba(0, 0, 0, 0.06);
+  color: rgba(0, 0, 0, 0.65);
+}
+
+/* Contacts Alphabet list - 原生扁平列表，无卡片框，无分割线 */
+.contacts-list-wrap {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+}
+.contacts-empty {
+  text-align: center;
+  padding: 40px 16px;
+  color: #86909c;
+  font-size: 13px;
+}
+.contacts-empty-add {
+  margin-top: 14px;
+  padding: 6px 16px;
+  border-radius: 9999px;
+  border: 0;
+  background: rgba(0, 0, 0, 0.07);
+  color: rgba(0, 0, 0, 0.8);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+}
+.contact-letter-section {
+  margin-bottom: 6px;
+}
+.contact-letter-header {
+  font-size: 11px;
+  font-weight: 700;
+  color: #8e8e93;
+  padding: 6px 4px 2px;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+}
+.contact-item-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 4px;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+  transition: background 0.15s ease;
+}
+.contact-item-row:active {
+  background: rgba(0, 0, 0, 0.03);
+}
+.contact-avatar {
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  overflow: hidden;
+  display: grid;
+  place-items: center;
+  color: #fff;
+  font-weight: 600;
+  font-size: 15px;
+  flex: none;
+  background: #dededb;
+}
+.contact-avatar.is-rounded {
+  border-radius: 10px;
+}
+.contact-avatar img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.contact-info {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  flex: 1;
+  min-width: 0;
+}
+.contact-name-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.contact-name {
+  font-size: 14.5px;
+  font-weight: 600;
+  color: #1f2329;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.contact-original-badge {
+  font-size: 10px;
+  color: #86909c;
+  background: rgba(0, 0, 0, 0.04);
+  padding: 1px 5px;
+  border-radius: 4px;
+  white-space: nowrap;
+}
+.contact-sub-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.contact-group-tag {
+  font-size: 10px;
+  color: rgba(0, 0, 0, 0.55);
+  background: rgba(0, 0, 0, 0.04);
+  padding: 1px 7px;
+  border-radius: 9999px;
+  border: 0;
+  cursor: pointer;
+  transition: opacity 0.15s, background 0.15s;
+}
+.contact-group-tag:active {
+  background: rgba(0, 0, 0, 0.08);
+}
+.contact-group-set-btn {
+  font-size: 10px;
+  color: rgba(0, 0, 0, 0.38);
+  cursor: pointer;
+  transition: color 0.15s;
+}
+.contact-group-set-btn:hover {
+  color: rgba(0, 0, 0, 0.7);
+}
+.contact-occupation {
+  font-size: 11px;
+  color: #86909c;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.contact-chat-btn {
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  border: 0;
+  background: rgba(120, 124, 132, 0.08);
+  color: #4e5969;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  flex: none;
+  transition: all 0.15s ease;
+}
+.contact-chat-btn:active {
+  background: rgba(120, 124, 132, 0.2);
+  transform: scale(0.92);
+}
+.contacts-footer-count {
+  text-align: center;
+  padding: 24px 0 12px;
+  color: #86909c;
+  font-size: 13px;
+}
+
+/* Alphabet Index Sidebar */
+.contacts-index-bar {
+  position: fixed;
+  right: 4px;
+  top: 50%;
+  transform: translateY(-50%);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  z-index: 10;
+  padding: 6px 2px;
+  background: rgba(255, 255, 255, 0.65);
+  border-radius: 12px;
+  backdrop-filter: blur(8px);
+}
+.contacts-index-bar button {
+  width: 18px;
+  height: 16px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: #86909c;
+  font-size: 10px;
+  font-weight: 700;
+  cursor: pointer;
+  display: grid;
+  place-items: center;
+}
+.contacts-index-bar button:hover,
+.contacts-index-bar button:active {
+  color: #1677ff;
+}
+
+/* Modals & Dialogs for Contacts (设置分组 & 管理分组) - 纯无边框，仅使用不同透明度浅灰色 */
+.contact-group-assign-dialog,
+.contact-group-manage-dialog {
+  width: min(calc(100vw - 36px), 340px) !important;
+  max-width: 100% !important;
+  box-sizing: border-box !important;
+  padding: 20px 18px 16px !important;
+  border: 0 !important;
+  outline: none !important;
+  border-radius: 20px !important;
+  background: #ffffff !important;
+  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.08) !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  color: rgba(0, 0, 0, 0.85) !important;
+  display: flex !important;
+  flex-direction: column !important;
+  align-items: stretch !important;
+  overflow: hidden !important;
+}
+.contact-dialog-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  box-sizing: border-box;
+  margin-bottom: 8px;
+}
+.contact-dialog-header h3 {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+  color: rgba(0, 0, 0, 0.85);
+}
+.contact-dialog-close {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  border: 0 !important;
+  outline: none !important;
+  background: rgba(0, 0, 0, 0.04);
+  color: rgba(0, 0, 0, 0.45);
+  font-size: 16px;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  transition: background 0.15s ease;
+}
+.contact-dialog-close:hover {
+  background: rgba(0, 0, 0, 0.08);
+}
+.contact-dialog-hint {
+  width: 100%;
+  box-sizing: border-box;
+  font-size: 12px;
+  color: rgba(0, 0, 0, 0.45);
+  margin: 0 0 12px;
+  text-align: left;
+}
+.contact-group-options {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  width: 100%;
+  box-sizing: border-box;
+  max-height: 220px;
+  overflow-y: auto;
+  margin-bottom: 12px;
+}
+.contact-group-opt {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  max-width: 100%;
+  box-sizing: border-box;
+  padding: 9px 12px;
+  border-radius: 10px;
+  border: 0 !important;
+  outline: none !important;
+  background: rgba(0, 0, 0, 0.035);
+  color: rgba(0, 0, 0, 0.7);
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+  transition: background 0.15s ease, color 0.15s ease;
+}
+.contact-group-opt:hover {
+  background: rgba(0, 0, 0, 0.06);
+}
+.contact-group-opt.selected {
+  background: rgba(0, 0, 0, 0.085);
+  color: rgba(0, 0, 0, 0.9);
+  font-weight: 600;
+}
+.contact-group-opt.selected svg {
+  color: rgba(0, 0, 0, 0.8);
+}
+
+/* 输入框行：确保绝对不超出弹窗宽度 */
+.contact-group-new-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  max-width: 100%;
+  box-sizing: border-box;
+  min-width: 0;
+  margin-bottom: 14px;
+}
+.contact-group-new-row input {
+  flex: 1 1 0;
+  min-width: 0;
+  width: 0;
+  box-sizing: border-box;
+  padding: 8px 12px;
+  border: 0 !important;
+  outline: none !important;
+  border-radius: 10px;
+  background: rgba(0, 0, 0, 0.04);
+  color: rgba(0, 0, 0, 0.85);
+  font: inherit;
+  font-size: 13px;
+  transition: background 0.15s ease;
+}
+.contact-group-new-row input::placeholder {
+  color: rgba(0, 0, 0, 0.35);
+}
+.contact-group-new-row input:focus {
+  background: rgba(0, 0, 0, 0.07);
+}
+.contact-group-new-row button {
+  flex: none;
+  box-sizing: border-box;
+  padding: 8px 15px;
+  border-radius: 10px;
+  border: 0 !important;
+  outline: none !important;
+  background: rgba(0, 0, 0, 0.07);
+  color: rgba(0, 0, 0, 0.75);
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background 0.15s ease;
+}
+.contact-group-new-row button:not(:disabled):hover {
+  background: rgba(0, 0, 0, 0.11);
+}
+.contact-group-new-row button:disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
+}
+
+/* 管理分组列表 */
+.contact-manage-groups-list {
+  list-style: none;
+  margin: 0 0 14px;
+  padding: 0;
+  width: 100%;
+  max-width: 100%;
+  box-sizing: border-box;
+  max-height: 180px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.contact-manage-groups-list li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  max-width: 100%;
+  box-sizing: border-box;
+  padding: 8px 12px;
+  border: 0 !important;
+  border-radius: 10px;
+  background: rgba(0, 0, 0, 0.035);
+  color: rgba(0, 0, 0, 0.75);
+  font-size: 13px;
+}
+.group-delete-btn {
+  border: 0 !important;
+  outline: none !important;
+  background: transparent;
+  color: rgba(0, 0, 0, 0.35);
+  cursor: pointer;
+  padding: 4px;
+  display: grid;
+  place-items: center;
+  border-radius: 6px;
+  transition: color 0.15s ease, background 0.15s ease;
+}
+.group-delete-btn:hover {
+  color: rgba(0, 0, 0, 0.7);
+  background: rgba(0, 0, 0, 0.05);
+}
+
+/* 弹窗底部操作按钮 - 仅使用不同透明度浅灰色，无黑色无边框 */
+.contact-group-assign-dialog footer,
+.contact-group-manage-dialog footer {
+  display: flex;
+  gap: 8px;
+  width: 100%;
+  max-width: 100%;
+  box-sizing: border-box;
+  margin-top: 4px;
+}
+.contact-group-assign-dialog footer button,
+.contact-group-manage-dialog footer button {
+  flex: 1 1 0;
+  min-width: 0;
+  height: 38px;
+  box-sizing: border-box;
+  padding: 0 12px;
+  border: 0 !important;
+  outline: none !important;
+  border-radius: 10px;
+  background: rgba(0, 0, 0, 0.04);
+  color: rgba(0, 0, 0, 0.6);
+  font: inherit;
+  font-size: 13.5px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background 0.15s ease, color 0.15s ease;
+}
+.contact-group-assign-dialog footer button:hover,
+.contact-group-manage-dialog footer button:hover {
+  background: rgba(0, 0, 0, 0.07);
+}
+.contact-group-assign-dialog footer .contact-dialog-save {
+  background: rgba(0, 0, 0, 0.08) !important;
+  color: rgba(0, 0, 0, 0.88) !important;
+  font-weight: 600 !important;
+  box-shadow: none !important;
+}
+.contact-group-assign-dialog footer .contact-dialog-save:hover {
+  background: rgba(0, 0, 0, 0.12) !important;
+}
+
+/* New Friends Modal */
+.new-friends-page {
+  padding: 18px 16px;
+  max-height: calc(100dvh - 60px);
+  overflow-y: auto;
+}
+.new-friends-content {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  margin-top: 14px;
+}
+.new-friends-section-title {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 13px;
+  font-weight: 600;
+  color: #86909c;
+  margin-bottom: 8px;
+  padding: 0 4px;
+}
+.new-friends-section-title small {
+  font-weight: 400;
+}
+.new-friend-req-row, .new-friend-candidate-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 12px;
+  background: #f7f8fa;
+  border-radius: 14px;
+  margin-bottom: 6px;
+}
+.req-actions {
+  display: flex;
+  gap: 6px;
+}
+.req-ignore {
+  padding: 6px 10px;
+  border-radius: 10px;
+  border: 0;
+  background: rgba(0, 0, 0, 0.05);
+  color: #86909c;
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+.req-accept, .add-friend-btn {
+  padding: 6px 12px;
+  border-radius: 10px;
+  border: 0;
+  background: #1d2129;
+  color: #fff;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.already-friend-tag {
+  font-size: 12px;
+  color: #86909c;
+  padding: 4px 8px;
+}
+
+/* Group Chats List Dialog */
+.contact-group-chats-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: 100%;
+  max-height: 280px;
+  overflow-y: auto;
+  margin: 10px 0 16px;
+}
+.contact-group-chat-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: #f7f8fa;
+  cursor: pointer;
+}
+.group-chat-info {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  flex: 1;
+}
+.group-chat-info strong {
+  font-size: 14px;
+  color: #1d2129;
+}
+.group-chat-info small {
+  font-size: 11.5px;
+  color: #86909c;
+}
+.group-create-btn {
+  background: #1d2129 !important;
+  color: #fff !important;
+  font-weight: 600 !important;
+}
+
+/* 模型口味特调弹窗：浅灰色半透明磨砂，纯无边框，不同透明度浅灰阶 */
+.model-flavor-dialog {
+  width: min(calc(100vw - 36px), 340px) !important;
+  max-width: 100% !important;
+  box-sizing: border-box !important;
+  padding: 20px 18px 16px !important;
+  border: 0 !important;
+  outline: none !important;
+  border-radius: 20px !important;
+  background: rgba(255, 255, 255, 0.94) !important;
+  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.08) !important;
+  backdrop-filter: blur(24px) saturate(1.3) !important;
+  -webkit-backdrop-filter: blur(24px) saturate(1.3) !important;
+  color: rgba(0, 0, 0, 0.85) !important;
+  display: flex !important;
+  flex-direction: column !important;
+  align-items: stretch !important;
+  overflow: hidden !important;
+}
+.flavor-dialog-subtitle {
+  font-size: 11.5px;
+  color: rgba(0, 0, 0, 0.45);
+  margin: 2px 0 0;
+  text-align: left;
+}
+.model-flavor-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: 100%;
+  box-sizing: border-box;
+  max-height: min(58dvh, 390px);
+  overflow-y: auto;
+  margin: 12px 0 14px;
+}
+.model-flavor-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  max-width: 100%;
+  box-sizing: border-box;
+  padding: 11px 13px;
+  border-radius: 12px;
+  border: 0 !important;
+  outline: none !important;
+  background: rgba(0, 0, 0, 0.035);
+  color: rgba(0, 0, 0, 0.75);
+  cursor: pointer;
+  transition: background 0.15s ease, color 0.15s ease;
+}
+.model-flavor-item:hover:not(.disabled) {
+  background: rgba(0, 0, 0, 0.06);
+}
+.model-flavor-item.active {
+  background: rgba(0, 0, 0, 0.085);
+  color: rgba(0, 0, 0, 0.9);
+}
+.model-flavor-item.disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+.flavor-item-main {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  flex: 1;
+  min-width: 0;
+}
+.flavor-item-title-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.flavor-name {
+  font-size: 13.5px;
+  font-weight: 600;
+  color: rgba(0, 0, 0, 0.85);
+}
+.flavor-tag {
+  font-size: 10px;
+  padding: 1px 6px;
+  border-radius: 9999px;
+  background: rgba(0, 0, 0, 0.045);
+  color: rgba(0, 0, 0, 0.5);
+  font-weight: 500;
+}
+.flavor-desc {
+  font-size: 11px;
+  color: rgba(0, 0, 0, 0.45);
+  margin: 2px 0 0;
+  line-height: 1.4;
+  text-align: left;
+}
+.flavor-check-icon {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  display: grid;
+  place-items: center;
+  color: rgba(0, 0, 0, 0.85);
+  margin-left: 8px;
+}
+.flavor-badge-pill {
+  font-size: 11px;
+  color: rgba(0, 0, 0, 0.65);
+  background: rgba(0, 0, 0, 0.05);
+  padding: 2px 8px;
+  border-radius: 9999px;
+  flex: none;
+  font-weight: 500;
+}
+.chat-setting-icon.flavor-icon {
+  background: rgba(120, 124, 132, 0.1);
+  color: #555860;
+}
+.model-flavor-dialog-footer {
+  width: 100%;
+  box-sizing: border-box;
+  margin-top: 4px;
+  display: flex;
+}
+.model-flavor-done-btn,
+.model-flavor-dialog footer button {
+  width: 100%;
+  height: 40px;
+  box-sizing: border-box;
+  padding: 0 16px;
+  border: 0 !important;
+  outline: none !important;
+  border-radius: 12px;
+  background: rgba(0, 0, 0, 0.05);
+  color: rgba(0, 0, 0, 0.72);
+  font: inherit;
+  font-size: 13.5px;
+  font-weight: 500;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: background 0.15s ease, color 0.15s ease, transform 0.1s ease;
+}
+.model-flavor-done-btn:hover,
+.model-flavor-dialog footer button:hover {
+  background: rgba(0, 0, 0, 0.08);
+  color: rgba(0, 0, 0, 0.88);
+}
+.model-flavor-done-btn:active,
+.model-flavor-dialog footer button:active {
+  background: rgba(0, 0, 0, 0.11);
+  transform: scale(0.99);
+}
 </style>

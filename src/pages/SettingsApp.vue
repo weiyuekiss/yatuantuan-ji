@@ -118,7 +118,6 @@ function navigateTo(page) {
           </span>
           <span class="ios-account-text">
             <strong>{{ userProfile.name || '未命名' }}</strong>
-            <small>{{ userProfile.bio || '账户、人设与头像' }}</small>
           </span>
         </button>
 

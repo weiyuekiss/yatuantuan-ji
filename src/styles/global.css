@@ -40,6 +40,6 @@ html {
 input,
 textarea,
 select {
-  font-size: 16px !important;
+  font-family: inherit;
   touch-action: manipulation;
 }
