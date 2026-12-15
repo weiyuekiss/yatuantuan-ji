@@ -9,6 +9,16 @@ import { dockApps } from '@/apps'
 import { splitSentenceReplies } from '@/components/pet/splitReplySentences'
 import tritoneSoundUrl from '@/assets/sounds/qq-tritone.mp3'
 import { LONG_DISTANCE_PROMPT, isLongDistanceOn } from './longDistance'
+import { calcDynamicAge, isBirthdayToday, parseBirthday } from './dynamicBirthday'
+import { calcTimezoneDiff } from './timezoneData'
+
+function timezonePromptForProactive(charSetting) {
+  const s = charSetting?.timezoneSettings
+  if (!s || (!s.characterTimezone && !s.userTimezone)) return ''
+  const diff = calcTimezoneDiff(s.userTimezone || 'Asia/Shanghai', s.characterTimezone || 'Asia/Shanghai')
+  if (!diff) return ''
+  return `【双方时区与时差】角色所在地：${s.characterRegion || '所在地'}（当地时间：${diff.charTime}），用户所在地：${s.userRegion || '所在地'}（当地时间：${diff.userTime}）。${diff.diffSummary}。角色主动发消息时请符合此时双方各自的作息时间。`
+}
 
 const SETTINGS_KEY = 'jyos_proactive_settings'
 const CHARACTERS_KEY = 'jyos_characters'
@@ -617,14 +627,24 @@ function isNonChineseLanguage(language) {
   return !/^(中文|简体中文|繁体中文|繁體中文|普通话|普通話|国语|國語|粤语|粵語|广东话|廣東話|chinese|zh|zh-cn|zh-tw|mandarin|cantonese)$/.test(value)
 }
 
-function buildCharacterBlock(character) {
+function buildCharacterBlock(character, charSetting = {}) {
   const replyLanguage = String(character.language || '').trim()
   const languageRule = replyLanguage ? `【回复语言】必须始终使用「${replyLanguage}」。\n` : ''
-  return languageRule + Object.entries({
+  let birthday = ''
+  let age = ''
+  let dynamicRule = ''
+  if (charSetting?.dynamicBirthdayEnabled && charSetting?.characterBirthday) {
+    birthday = charSetting.characterBirthday
+    const dynAge = calcDynamicAge(birthday)
+    age = dynAge != null ? `${dynAge}岁` : ''
+    const currentYear = new Date().getFullYear()
+    dynamicRule = `【角色真实动态年龄】出生日期为 ${birthday}，当前现实年份为 ${currentYear} 年，真实周岁为 ${dynAge} 岁。角色清楚知晓自己当前的周岁。\n`
+  }
+  return languageRule + dynamicRule + Object.entries({
     姓名: character.name,
     性别: character.gender,
-    生日: character.birthday,
-    年龄: character.age,
+    生日: birthday,
+    年龄: age,
     职业: character.occupation,
     回复语言: character.language,
     人物设定: character.details
@@ -634,19 +654,29 @@ function buildCharacterBlock(character) {
     .join('\n')
 }
 
-function buildUserBlock(profile) {
+function buildUserBlock(profile, charSetting = {}) {
   if (!profile) return '（暂无用户资料）'
-  return Object.entries({
+  let birthday = profile.birthday || ''
+  let age = profile.age || ''
+  let dynamicRule = ''
+  if (charSetting?.userDynamicBirthdayEnabled && charSetting?.userBirthday) {
+    birthday = charSetting.userBirthday
+    const dynAge = calcDynamicAge(birthday)
+    age = dynAge != null ? `${dynAge}岁` : ''
+    const currentYear = new Date().getFullYear()
+    dynamicRule = `【用户真实动态年龄】用户出生日期为 ${birthday}，当前现实年份为 ${currentYear} 年，真实周岁为 ${dynAge} 岁。角色清楚知晓用户的年龄。\n`
+  }
+  return dynamicRule + (Object.entries({
     姓名: profile.name,
-    生日: profile.birthday,
-    年龄: profile.age,
+    生日: birthday,
+    年龄: age,
     职业: profile.occupation,
     简介: profile.bio,
     聊天偏好: profile.chatPreference
   })
     .filter(([, value]) => value)
     .map(([label, value]) => `${label}：${value}`)
-    .join('\n') || '（暂无用户资料）'
+    .join('\n') || '（暂无用户资料）')
 }
 
 function parseProactiveMessages(raw) {
@@ -743,11 +773,12 @@ export async function triggerProactiveMessage({ manual = false } = {}) {
 
     const systemPrompt = [
       `你要完全以角色「${target.name}」的身份，主动给「${userName}」发 1 到 2 条简短自然的新消息。`,
-      `【角色设定】\n${buildCharacterBlock(target)}`,
-      `【对方（用户）资料】\n${buildUserBlock(activeProfile)}`,
+      `【角色设定】\n${buildCharacterBlock(target, charSetting)}`,
+      `【对方（用户）资料】\n${buildUserBlock(activeProfile, charSetting)}`,
       ...(memoryText ? [`【你们的长期记忆】\n${memoryText}`] : []),
       ...(charSetting.systemInstruction?.trim() ? [`【额外指令】\n${charSetting.systemInstruction.trim()}`] : []),
       ...(isLongDistanceOn(charSetting) ? [LONG_DISTANCE_PROMPT] : []),
+      ...(timezonePromptForProactive(charSetting) ? [timezonePromptForProactive(charSetting)] : []),
       `【当前现实时间】\n现在是 ${formatFullTime(now)}；${gapText}。`,
       `【主动发消息要求】
 - 像真实聊天一样自然地主动开口：可以是想起对方了、分享自己此刻正在做的小事、关心对方这个时间点在干嘛、或者顺着之前聊过的话题自然延续。
@@ -1015,11 +1046,12 @@ export async function triggerFollowUpMessage({ manual = false, chatId = '' } = {
 
     const systemPrompt = [
       `你要完全以角色「${target.name}」的身份，在刚刚的对话后自然地向「${userName}」追发 1 条（或最多 2 条极短）补充消息。`,
-      `【角色设定】\n${buildCharacterBlock(target)}`,
-      `【对方（用户）资料】\n${buildUserBlock(activeProfile)}`,
+      `【角色设定】\n${buildCharacterBlock(target, charSetting)}`,
+      `【对方（用户）资料】\n${buildUserBlock(activeProfile, charSetting)}`,
       ...(memoryText ? [`【你们的长期记忆】\n${memoryText}`] : []),
       ...(charSetting.systemInstruction?.trim() ? [`【额外指令】\n${charSetting.systemInstruction.trim()}`] : []),
       ...(isLongDistanceOn(charSetting) ? [LONG_DISTANCE_PROMPT] : []),
+      ...(timezonePromptForProactive(charSetting) ? [timezonePromptForProactive(charSetting)] : []),
       `【当前情境】\n现在是 ${formatFullTime(now)}。你们刚才还在聊天，你刚回完消息一小会儿（${leftHint}）。`,
       `【追发要求】
 - 就像真人微信聊天时发完消息见对方没马上回，自己顺手又补了一句：可以是补充刚才没说完的小细节、轻声确认一下、撒娇/吐槽一句“怎么不理人啦”、或者发一句轻松自然的话接住气氛。

@@ -173,7 +173,7 @@ watch(builderDraft, (value) => {
 
 function createDraft() {
   const id = nextId++
-  return { id,name: '', details: '', extraInstructions: '', birthday: '', age: '', occupation: '', gender: '', language: '', avatar: '', avatarShape: 'rounded', avatarFrame: 'bunny', favorite: false, color: '#f1f1f1', worldId: '' }
+  return { id, name: '', details: '', extraInstructions: '', occupation: '', gender: '', language: '', avatar: '', avatarShape: 'rounded', avatarFrame: 'bunny', favorite: false, color: '#f1f1f1', worldId: '' }
 }
 
 function createCharacter() {
@@ -511,8 +511,6 @@ function saveAvatarEditor() {
 
         <div class="nb-grid">
           <label class="nb-field"><span>称呼</span><input v-model="editDraft.gender" maxlength="40"/></label>
-          <label class="nb-field"><span>年龄</span><input v-model="editDraft.age" maxlength="40" placeholder="年龄"/></label>
-          <label class="nb-field nb-field-wide"><span>生日</span><input v-model="editDraft.birthday" type="date"/></label>
           <label class="nb-field nb-field-wide"><span>回复语言</span><input v-model="editDraft.language" maxlength="40" placeholder="例如：日语、英语、粤语（留空则跟随对话）"/></label>
         </div>
 
@@ -583,8 +581,6 @@ function saveAvatarEditor() {
 
           <div class="nb-grid">
             <label class="nb-field"><span>称呼</span><input v-model="builderDraft.gender" maxlength="40"/></label>
-            <label class="nb-field"><span>年龄</span><input v-model="builderDraft.age" maxlength="40" placeholder="二十多岁"/></label>
-            <label class="nb-field nb-field-wide"><span>生日</span><input v-model="builderDraft.birthday" type="date"/></label>
             <label class="nb-field nb-field-wide"><span>回复语言</span><input v-model="builderDraft.language" maxlength="40" placeholder="例如：日语、英语、粤语（留空则跟随对话）"/></label>
           </div>
 

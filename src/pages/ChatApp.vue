@@ -1,13 +1,15 @@
 <script setup>
 import { computed, nextTick, onBeforeUnmount, onDeactivated, onMounted, ref, watch } from 'vue'
-import { Heart, Languages, MessageCircle, Plus, Trash2, UserRoundPlus, X, ChevronLeft, ChevronRight, Search, Check, ImageUp, MessageSquareText, Brain, Images, SlidersHorizontal, BookOpen, Activity, NotebookPen, CalendarClock, User, Pencil, Bell, UserRound, Users, Shapes, Palette, MapPin, Building2, Cookie } from 'lucide-vue-next'
-import { PhMicrophone, PhImage, PhCamera, PhPlusCircle, PhPaperPlaneTilt, PhDownloadSimple, PhWarning, PhPencilSimple, PhBrain, PhImages, PhSlidersHorizontal, PhBookOpen, PhUserCircle, PhChatCircle, PhPalette, PhMapPin, PhBuildings, PhChatCircleDots, PhAddressBook, PhAperture, PhUser } from '@phosphor-icons/vue'
+import { Heart, Languages, MessageCircle, Plus, Trash2, UserRoundPlus, X, ChevronLeft, ChevronRight, Search, Check, ImageUp, MessageSquareText, Brain, Images, SlidersHorizontal, BookOpen, Activity, NotebookPen, CalendarClock, User, Pencil, Bell, UserRound, Users, Shapes, Palette, MapPin, Building2, Cookie, Cake, CalendarHeart, Globe, Clock } from 'lucide-vue-next'
+import { PhMicrophone, PhImage, PhCamera, PhPlusCircle, PhPaperPlaneTilt, PhDownloadSimple, PhWarning, PhPencilSimple, PhBrain, PhImages, PhSlidersHorizontal, PhBookOpen, PhUserCircle, PhChatCircle, PhPalette, PhMapPin, PhBuildings, PhChatCircleDots, PhAddressBook, PhAperture, PhUser, PhCake, PhGlobe, PhClock } from '@phosphor-icons/vue'
 import { theme } from '@/stores/theme'
 import { HUMAN_LIKE_STYLE_PROMPT, HUMAN_LIKE_CHARACTER_PREFIX, HUMAN_LIKE_USER_PREFIX, wrapPersona } from '@/stores/humanLikeReply'
 import { LONG_DISTANCE_PROMPT, isLongDistanceOn } from '@/stores/longDistance'
 import { PLAN_PROMPT, CHARACTER_STANCE_PROMPT, LIVELY_REPLY_PROMPT } from '@/stores/replyCraft'
 import { cityMappingPrompts } from '@/stores/cityMapping'
 import { normalizeStatus, statusPromptBlock, STATUS_FIELDS } from '@/stores/characterStatus'
+import { calcDynamicAge, isBirthdayToday, formatBirthdaySummary, parseBirthday } from '@/stores/dynamicBirthday'
+import { POPULAR_REGIONS, USER_QUICK_REGIONS, CHARACTER_QUICK_REGIONS, searchRegions, calcTimezoneDiff, formatLocalTimeInZone, formatUtcOffset, getTimezoneOffsetMinutes } from '@/stores/timezoneData'
 import { loadValue, saveValue } from '@/stores/db'
 import { userProfile, profileSettings, apiSettings, getCurrentPreset } from '@/stores/settings'
 import PhotoPickerDialog from '@/components/widgets/PhotoPickerDialog.vue'
@@ -1080,8 +1082,8 @@ function modelFlavorPrompt(chatId = activeChat.value?.id) {
 function humanLikeReplyEnabled(chatId) {
   return chatAppearance('humanLikeReply', chatId) === 'on'
 }
-function humanLikeUserBlock(profile) {
-  const text = profileToText(profile)
+function humanLikeUserBlock(profile, chatId = activeChat.value?.id) {
+  const text = profileToText(profile, chatId)
   if (!profile || text.startsWith('（')) return ''
   return wrapPersona('user_persona', text, HUMAN_LIKE_USER_PREFIX)
 }
@@ -1102,6 +1104,164 @@ function theirAvatarOf(message) {
 }
 
 const cityDraft = ref({ user: { virtual: '', real: '' }, character: { virtual: '', real: '' } })
+const dynamicBirthdayDraft = ref({ target: 'character', enabled: false, birthday: '' })
+
+function isCharDynamicBirthdayOn(chatId = activeChat.value?.id) {
+  return characterChatSettings.value[chatId]?.dynamicBirthdayEnabled === true
+}
+
+function charBirthdayValue(chatId = activeChat.value?.id) {
+  return characterChatSettings.value[chatId]?.characterBirthday || ''
+}
+
+function charDynamicBirthdaySummary(chatId = activeChat.value?.id) {
+  const on = isCharDynamicBirthdayOn(chatId)
+  const b = charBirthdayValue(chatId)
+  return formatBirthdaySummary(on, b)
+}
+
+function toggleCharDynamicBirthday(chatId = activeChat.value?.id) {
+  if (!chatId) return
+  const currentOn = isCharDynamicBirthdayOn(chatId)
+  const nextOn = !currentOn
+  const currentB = charBirthdayValue(chatId)
+  characterChatSettings.value[chatId] = {
+    ...characterChatSettings.value[chatId],
+    dynamicBirthdayEnabled: nextOn,
+  }
+  void saveValue('jyos_character_chat_settings', JSON.parse(JSON.stringify(characterChatSettings.value)))
+  if (nextOn && !currentB) {
+    openDynamicBirthdayEditor('character')
+  }
+}
+
+function isUserDynamicBirthdayOn(chatId = activeChat.value?.id) {
+  return characterChatSettings.value[chatId]?.userDynamicBirthdayEnabled === true
+}
+
+function userBirthdayValue(chatId = activeChat.value?.id) {
+  return characterChatSettings.value[chatId]?.userBirthday || userProfile.birthday || ''
+}
+
+function userDynamicBirthdaySummary(chatId = activeChat.value?.id) {
+  const on = isUserDynamicBirthdayOn(chatId)
+  const b = userBirthdayValue(chatId)
+  return formatBirthdaySummary(on, b)
+}
+
+function toggleUserDynamicBirthday(chatId = activeChat.value?.id) {
+  if (!chatId) return
+  const currentOn = isUserDynamicBirthdayOn(chatId)
+  const nextOn = !currentOn
+  const currentB = userBirthdayValue(chatId)
+  characterChatSettings.value[chatId] = {
+    ...characterChatSettings.value[chatId],
+    userDynamicBirthdayEnabled: nextOn,
+    userBirthday: currentB,
+  }
+  void saveValue('jyos_character_chat_settings', JSON.parse(JSON.stringify(characterChatSettings.value)))
+  if (nextOn && !currentB) {
+    openDynamicBirthdayEditor('user')
+  }
+}
+
+function openDynamicBirthdayEditor(target) {
+  const chatId = activeChat.value?.id
+  if (!chatId) return
+  const s = characterChatSettings.value[chatId] || {}
+  if (target === 'character') {
+    dynamicBirthdayDraft.value = {
+      target: 'character',
+      enabled: s.dynamicBirthdayEnabled === true,
+      birthday: s.characterBirthday || activeChat.value?.birthday || '',
+    }
+  } else {
+    dynamicBirthdayDraft.value = {
+      target: 'user',
+      enabled: s.userDynamicBirthdayEnabled === true,
+      birthday: s.userBirthday || userProfile.birthday || '',
+    }
+  }
+  chatSettingEditor.value = target === 'character' ? 'character-dynamic-birthday' : 'user-dynamic-birthday'
+}
+
+// ---------- 时区与地区设置 ----------
+const timezoneDraft = ref({
+  userRegion: '',
+  userTimezone: '',
+  characterRegion: '',
+  characterTimezone: '',
+  userSearchQuery: '',
+  charSearchQuery: '',
+})
+
+function timezoneSettingsOf(chatId = activeChat.value?.id) {
+  return characterChatSettings.value[chatId]?.timezoneSettings || null
+}
+
+function chatTimezoneSummary(chatId = activeChat.value?.id) {
+  const s = timezoneSettingsOf(chatId)
+  if (!s || (!s.userTimezone && !s.characterTimezone)) {
+    return '未设置 · 点击设置双方地区与时差计算'
+  }
+  const userTz = s.userTimezone || 'Asia/Shanghai'
+  const charTz = s.characterTimezone || s.userTimezone || 'Asia/Shanghai'
+  const diff = calcTimezoneDiff(userTz, charTz)
+  if (!diff) return '已设置时区'
+  const uName = s.userRegion || '我'
+  const cName = s.characterRegion || 'TA'
+  return `${uName}(${diff.userOffsetLabel}) · ${cName}(${diff.charOffsetLabel}) · ${diff.relationUser}`
+}
+
+function openTimezoneEditor() {
+  const chatId = activeChat.value?.id
+  if (!chatId) return
+  const s = timezoneSettingsOf(chatId)
+  const defaultUserTz = Intl.DateTimeFormat().resolvedOptions().timeZone || 'Asia/Shanghai'
+  timezoneDraft.value = {
+    userRegion: s?.userRegion || '北京',
+    userTimezone: s?.userTimezone || defaultUserTz,
+    characterRegion: s?.characterRegion || '东京',
+    characterTimezone: s?.characterTimezone || 'Asia/Tokyo',
+    userSearchQuery: '',
+    charSearchQuery: '',
+  }
+  chatSettingEditor.value = 'timezone'
+}
+
+function pickTimezone(role, item) {
+  if (role === 'user') {
+    timezoneDraft.value.userRegion = item.name
+    timezoneDraft.value.userTimezone = item.timeZone
+    timezoneDraft.value.userSearchQuery = ''
+  } else {
+    timezoneDraft.value.characterRegion = item.name
+    timezoneDraft.value.characterTimezone = item.timeZone
+    timezoneDraft.value.charSearchQuery = ''
+  }
+}
+
+const currentTzDiff = computed(() => {
+  if (!timezoneDraft.value.userTimezone || !timezoneDraft.value.characterTimezone) return null
+  return calcTimezoneDiff(timezoneDraft.value.userTimezone, timezoneDraft.value.characterTimezone)
+})
+
+function timezonePromptBlock(chatId) {
+  const s = characterChatSettings.value[chatId]?.timezoneSettings
+  if (!s || (!s.characterTimezone && !s.userTimezone)) return ''
+  const userTz = s.userTimezone || 'Asia/Shanghai'
+  const charTz = s.characterTimezone || 'Asia/Shanghai'
+  const userRegion = s.userRegion || '所在地'
+  const charRegion = s.characterRegion || '所在地'
+  const diff = calcTimezoneDiff(userTz, charTz)
+  if (!diff) return ''
+  return `【地区时区与时差感知】
+- 角色所在地：${charRegion}（时区：${charTz}，当地时间：${diff.charTime}，${diff.charOffsetLabel}）
+- 用户所在地：${userRegion}（时区：${userTz}，当地时间：${diff.userTime}，${diff.userOffsetLabel}）
+- 双方时差：${diff.diffSummary}
+【时差认知要求】角色必须清楚知道自己与用户身处不同时区，知晓对方此刻的具体当地时间与生活作息（例如角色这边是深夜而用户那边是下午，或反之）。在交流、问候、提起作息或日常安排时，自然且真实地体现出时差感知，严禁混淆双方所在的本地时间。`
+}
+
 function openChatSettingEditor(type) {
   chatSettingEditor.value = type
   if (type === 'city-mapping') {
@@ -1116,6 +1276,47 @@ function openChatSettingEditor(type) {
 }
 
 function saveChatSettingEditor() {
+  if (chatSettingEditor.value === 'timezone') {
+    characterChatSettings.value[activeChat.value.id] = {
+      ...characterChatSettings.value[activeChat.value.id],
+      timezoneSettings: {
+        userRegion: String(timezoneDraft.value.userRegion || '').trim(),
+        userTimezone: String(timezoneDraft.value.userTimezone || '').trim(),
+        characterRegion: String(timezoneDraft.value.characterRegion || '').trim(),
+        characterTimezone: String(timezoneDraft.value.characterTimezone || '').trim(),
+      },
+    }
+    void saveValue('jyos_character_chat_settings', JSON.parse(JSON.stringify(characterChatSettings.value)))
+    chatSettingEditor.value = ''
+    return
+  }
+  if (chatSettingEditor.value === 'character-dynamic-birthday') {
+    const birthday = String(dynamicBirthdayDraft.value.birthday || '').trim()
+    characterChatSettings.value[activeChat.value.id] = {
+      ...characterChatSettings.value[activeChat.value.id],
+      dynamicBirthdayEnabled: dynamicBirthdayDraft.value.enabled,
+      characterBirthday: birthday,
+    }
+    void saveValue('jyos_character_chat_settings', JSON.parse(JSON.stringify(characterChatSettings.value)))
+    chatSettingEditor.value = ''
+    return
+  }
+  if (chatSettingEditor.value === 'user-dynamic-birthday') {
+    const birthday = String(dynamicBirthdayDraft.value.birthday || '').trim()
+    characterChatSettings.value[activeChat.value.id] = {
+      ...characterChatSettings.value[activeChat.value.id],
+      userDynamicBirthdayEnabled: dynamicBirthdayDraft.value.enabled,
+      userBirthday: birthday,
+    }
+    if (birthday) {
+      userProfile.birthday = birthday
+      const age = calcDynamicAge(birthday)
+      if (age != null) userProfile.age = String(age)
+    }
+    void saveValue('jyos_character_chat_settings', JSON.parse(JSON.stringify(characterChatSettings.value)))
+    chatSettingEditor.value = ''
+    return
+  }
   if (chatSettingEditor.value === 'city-mapping') {
     const trim = (place) => ({ virtual: String(place?.virtual || '').trim().slice(0, 40), real: String(place?.real || '').trim().slice(0, 40) })
     setChatAppearance('cityMapping', { user: trim(cityDraft.value.user), character: trim(cityDraft.value.character) })
@@ -1404,25 +1605,82 @@ function buildTimeContext(chat, history) {
   return `\n\n【现实时间上下文】\n当前本地时间：${formatChatDateTime(now)}（精确到年、月、日、时、分）；季节：${getSeason(now)}。${weather ? `天气信息（用户设备提供）：${weather}。` : '当前没有天气数据，不要推测天气或所在地。'}\n用户最近上线/发消息距今：${sinceLastVisit}；最近一次角色回复后用户间隔：${awaySinceCharacterReply}。用户最近消息发送时间：${lastUserMessage?.timestamp ? formatChatDateTime(new Date(lastUserMessage.timestamp)) : '暂无记录'}。最近若干条用户消息发送时间（由旧到新）：${sentTimes}。依据消息时间戳自然判断间隔，不要编造未记录的在线/离线状态，不要机械报时或催促。`
 }
 
-function profileToText(profile) {
+function profileToText(profile, chatId = activeChat.value?.id) {
   if (!profile) return '（暂无用户人设资料）'
-  return Object.entries({ 姓名: profile.name, 生日: profile.birthday, 年龄: profile.age, 职业: profile.occupation, 简介: profile.bio, 聊天偏好: profile.chatPreference })
+  const chatSetting = chatId ? characterChatSettings.value[chatId] : null
+  let birthday = profile.birthday || ''
+  let age = profile.age || ''
+  let dynamicUserRule = ''
+
+  if (chatSetting?.userDynamicBirthdayEnabled && chatSetting?.userBirthday) {
+    birthday = chatSetting.userBirthday
+    const currentAge = calcDynamicAge(birthday)
+    age = currentAge != null ? `${currentAge}岁` : ''
+    const birthParsed = parseBirthday(birthday)
+    const birthYear = birthParsed?.year
+    const currentYear = new Date().getFullYear()
+    const isToday = isBirthdayToday(birthday)
+    dynamicUserRule = `【用户真实动态生日与年龄感知】用户开启了动态生日感知。\n- 用户出生日期：${birthday}${birthYear ? `（${birthYear}年出生）` : ''}\n- 用户当前真实周岁：${currentAge}岁${isToday ? '（🎂特别注意：今天正好是用户的生日！）' : ''}\n【对用户年龄的认知要求】角色清楚知晓用户出生于${birthYear ? birthYear + '年' : birthday}，在当前现实年份（${currentYear}年）正是${currentAge}岁。在涉及年龄、生日、相识时长、成长背景等话题时，角色应自然体现对用户这一真实年龄与出生年份的理解。\n`
+  }
+
+  const entries = {
+    姓名: profile.name,
+    生日: birthday,
+    年龄: age,
+    职业: profile.occupation,
+    简介: profile.bio,
+    聊天偏好: profile.chatPreference,
+  }
+
+  const baseText = Object.entries(entries)
     .filter(([, value]) => value)
     .map(([label, value]) => `${label}：${value}`)
     .join('\n') || '（暂无用户人设资料）'
+
+  return `${dynamicUserRule}${baseText}`.trim()
 }
 
-function characterToText(character) {
+function characterToText(character, chatId = activeChat.value?.id || character?.id) {
   if (!character) return '（暂无角色资料）'
+  const chatSetting = chatId ? characterChatSettings.value[chatId] : null
   // 角色自己的手机开机密码，角色被问起时可以告诉用户；没有手机数据则不写
   const phonePasscode = getPhone(character.id)?.passcode
   // 回复语言由角色设定指定：有值时明确要求用该语言回复，没有值则不额外要求
   const replyLanguage = String(character.language || '').trim()
   const languageRule = replyLanguage ? `【回复语言】角色必须始终用「${replyLanguage}」回复，即使对方使用其他语言。\n` : ''
-  return languageRule + Object.entries({ 姓名: character.name, 性别: character.gender, 生日: character.birthday, 年龄: character.age, 职业: character.occupation, 回复语言: character.language, 人物设定: character.details, 手机开机密码: phonePasscode })
+
+  let birthday = ''
+  let age = ''
+  let dynamicBirthdayRule = ''
+
+  if (chatSetting?.dynamicBirthdayEnabled && chatSetting?.characterBirthday) {
+    birthday = chatSetting.characterBirthday
+    const currentAge = calcDynamicAge(birthday)
+    age = currentAge != null ? `${currentAge}岁` : ''
+    const birthParsed = parseBirthday(birthday)
+    const birthYear = birthParsed?.year
+    const currentYear = new Date().getFullYear()
+    const isToday = isBirthdayToday(birthday)
+    dynamicBirthdayRule = `【角色真实动态生日与年龄感知】角色开启了真实动态生日感知。\n- 角色出生日期：${birthday}${birthYear ? `（${birthYear}年出生）` : ''}\n- 当前现实年份：${currentYear}年\n- 角色当前周岁：${currentAge}岁${isToday ? '（🎂特别注意：今天正好是角色的生日！）' : ''}\n【角色年龄认知要求】角色清醒地知道自己出生于${birthYear ? birthYear + '年' : birthday}，在当前的${currentYear}年正是${currentAge}岁。角色的心理状态、阅历经验、对过去的叙述以及对话口吻，必须完全契合其当前的真实周岁（${currentAge}岁），随着现实时间的流逝自然成长，不得出现前后年龄矛盾或停留在过去的年份。\n`
+  }
+
+  const entries = {
+    姓名: character.name,
+    性别: character.gender,
+    生日: birthday,
+    年龄: age,
+    职业: character.occupation,
+    回复语言: character.language,
+    人物设定: character.details,
+    手机开机密码: phonePasscode,
+  }
+
+  const baseText = Object.entries(entries)
     .filter(([, value]) => value)
     .map(([label, value]) => `${label}：${value}`)
     .join('\n') || '（暂无角色资料）'
+
+  return `${languageRule}${dynamicBirthdayRule}${baseText}`.trim()
 }
 
 function buildTaskPromptMessages(id, messages) {
@@ -1540,7 +1798,7 @@ async function requestCharacterReply(chat, history, controller, previousStatus =
   const historyText = history.map((message) => `${message.role === 'assistant' ? characterName : userName}：${typeof message.content === 'string' ? message.content : '（包含多模态内容）'}`).join('\n') || '（暂无历史消息）'
   const latestUserMessage = [...history].reverse().find((message) => message.role === 'user')
   const humanLike = humanLikeReplyEnabled(chat.id)
-  const replacements = { '{{user_persona}}': profileToText(profile), '{{character_persona}}': humanLike ? wrapPersona('character_persona', characterToText(character), HUMAN_LIKE_CHARACTER_PREFIX) : characterToText(character),'{{chat_history}}': historyText, '{{lastusermessage}}': typeof latestUserMessage?.content === 'string' ? latestUserMessage.content : '（用户最新消息包含多模态内容）', '{{user}}': userName, '<user>': userName, '{{char}}': characterName, '<char>': characterName }
+  const replacements = { '{{user_persona}}': profileToText(profile, chat.id), '{{character_persona}}': humanLike ? wrapPersona('character_persona', characterToText(character, chat.id), HUMAN_LIKE_CHARACTER_PREFIX) : characterToText(character, chat.id),'{{chat_history}}': historyText, '{{lastusermessage}}': typeof latestUserMessage?.content === 'string' ? latestUserMessage.content : '（用户最新消息包含多模态内容）', '{{user}}': userName, '<user>': userName, '{{char}}': characterName, '<char>': characterName }
   const systemInstruction = characterChatSettings.value[chat.id]?.systemInstruction?.trim() || ''
   const renderEntry = (entry) => {
     let content = entry.content
@@ -1549,7 +1807,7 @@ async function requestCharacterReply(chat, history, controller, previousStatus =
   }
   // 世界书：扫描最近的消息文本，命中的条目注入提示词
   const loreText = loreBlock(history.slice(-50).map((message) => messageRequestText(message, userName)), lorebookIdsOf(chat.id), lorebookFolderIdsOf(chat.id))
-  const userPersonaBlock = humanLike ? humanLikeUserBlock(profile) : userProfileBlock(profile)
+  const userPersonaBlock = humanLike ? humanLikeUserBlock(profile, chat.id) : userProfileBlock(profile, chat.id)
   const systemPrompt = [
     ...(longTermMemoryPrompt(chat.id, { userName, characterName }) ? [longTermMemoryPrompt(chat.id, { userName, characterName })] : []),
     ...(worldKnowledgePrompt(chat.id) ? [worldKnowledgePrompt(chat.id)] : []),
@@ -1562,6 +1820,7 @@ async function requestCharacterReply(chat, history, controller, previousStatus =
     ...(modelFlavorPrompt(chat.id) ? [modelFlavorPrompt(chat.id)] : []),
     ...(statusBarEnabled(chat.id) ? [statusPromptBlock({ foreign: isNonChineseReplyLanguage(character?.language) })] : []),
     ...(isLongDistanceOn(characterChatSettings.value[chat.id]) ? [LONG_DISTANCE_PROMPT] : []),
+    ...(timezonePromptBlock(chat.id) ? [timezonePromptBlock(chat.id)] : []),
     ...cityMappingPrompts(characterChatSettings.value[chat.id]?.cityMapping),
     `【我方转账处理】若上下文显示用户有一笔“等待对方收款”的转账，你必须在 JSON 顶层给出 transferAction："accept"（收下）或 "return"（退还），根据角色性格和当下关系自主决定，不要默认拒绝。没有待处理转账时不要输出该字段。
 ${reactionCandidates.length ? `\n【可反应的消息】用户最近发送的消息，编号从 0 开始：\n${reactionCandidates.map((message, index) => `${index}. ${message.type === 'image' ? '[图片]' : message.type === 'text-image' ? `[文字图] ${message.content}` : message.text || ''}`.slice(0, 160)).join('\n')}\n如果某条消息值得你点一个反应（大多数回复不需要），在该条回复对象里加 reactionTo（上面的编号）和 reactionEmoji（只能从 ${reactionChoices.join(' ')} 中选一个）。不需要时不要输出这两个字段。` : ''}${quoteCandidates.length ? `\n【可引用的消息】如果你的某条回复是针对用户之前某句话的直接回应，可以在该条回复对象里加 replyTo（下面的编号），让界面引用那句话；大多数回复不需要引用。\n${quoteCandidates.map((message, index) => `${index}. ${message.text || ''}`.slice(0, 120)).join('\n')}` : ''}
@@ -3198,8 +3457,8 @@ async function generateMomentActivity({ automatic = false, includePosts = moment
   }
 }
 // 用户资料直接写进系统提示词，不依赖预设里是否有占位符，新旧预设都生效
-function userProfileBlock(profile) {
-  const text = profileToText(profile)
+function userProfileBlock(profile, chatId = activeChat.value?.id) {
+  const text = profileToText(profile, chatId)
   if (!profile || text.startsWith('（')) return ''
   return `【用户资料】以下是用户本人的资料。你应当知道这些信息，并在合适的时候自然地运用（比如称呼、职业相关的话题），但不要逐条复述，也不要把资料当成台词素材。\n${text}`
 }
@@ -3931,6 +4190,21 @@ function dismissFriendRequest(request) {
             <span class="chat-setting-icon remark-icon"><MessageSquareText :size="18" :stroke-width="1.8" /></span>
             <div class="chat-setting-copy"><strong>聊天备注</strong><small>{{ chatRemark().trim() || activeChat.name }}</small></div>
           </section>
+          <section v-if="!isGroupId(activeChat.id)" class="chat-setting-card dynamic-birthday-card" role="button" tabindex="0" @click="openDynamicBirthdayEditor('character')" @keydown.enter="openDynamicBirthdayEditor('character')" @keydown.space.prevent="openDynamicBirthdayEditor('character')">
+            <span class="chat-setting-icon birthday-icon"><CalendarHeart :size="18" :stroke-width="1.8" /></span>
+            <div class="chat-setting-copy"><strong>角色动态生日</strong><small>{{ charDynamicBirthdaySummary() }}</small></div>
+            <button type="button" class="toggle-switch" :class="{ on: isCharDynamicBirthdayOn() }" role="switch" :aria-checked="isCharDynamicBirthdayOn()" aria-label="角色动态生日开关" @click.stop="toggleCharDynamicBirthday()"><i /></button>
+          </section>
+          <section v-if="!isGroupId(activeChat.id)" class="chat-setting-card dynamic-birthday-card" role="button" tabindex="0" @click="openDynamicBirthdayEditor('user')" @keydown.enter="openDynamicBirthdayEditor('user')" @keydown.space.prevent="openDynamicBirthdayEditor('user')">
+            <span class="chat-setting-icon user-birthday-icon"><Cake :size="18" :stroke-width="1.8" /></span>
+            <div class="chat-setting-copy"><strong>我的动态生日</strong><small>{{ userDynamicBirthdaySummary() }}</small></div>
+            <button type="button" class="toggle-switch" :class="{ on: isUserDynamicBirthdayOn() }" role="switch" :aria-checked="isUserDynamicBirthdayOn()" aria-label="我的动态生日开关" @click.stop="toggleUserDynamicBirthday()"><i /></button>
+          </section>
+          <section v-if="!isGroupId(activeChat.id)" class="chat-setting-card timezone-setting-card" role="button" tabindex="0" @click="openTimezoneEditor" @keydown.enter="openTimezoneEditor" @keydown.space.prevent="openTimezoneEditor">
+            <span class="chat-setting-icon timezone-icon"><Globe :size="18" :stroke-width="1.8" /></span>
+            <div class="chat-setting-copy"><strong>地区与时区</strong><small>{{ chatTimezoneSummary() }}</small></div>
+            <span class="my-chevron" aria-hidden="true">›</span>
+          </section>
           <section class="chat-setting-card memory-setting-card" role="button" tabindex="0" @click="openChatSettingEditor('memory')" @keydown.enter="openChatSettingEditor('memory')" @keydown.space.prevent="openChatSettingEditor('memory')">
             <span class="chat-setting-icon memory-icon"><Brain :size="18" :stroke-width="1.8" /></span>
             <div class="chat-setting-copy"><strong>角色短期记忆</strong><small>最近 {{ shortTermMemoryRounds() }} 轮对话</small></div>
@@ -4029,9 +4303,166 @@ function dismissFriendRequest(request) {
     </section>
     <div v-if="chatSettingEditor" class="chat-setting-editor-overlay" role="presentation" @click.self="chatSettingEditor = ''">
       <form class="chat-setting-editor-card" role="dialog" aria-modal="true" @submit.prevent="saveChatSettingEditor">
-        <span class="dialog-glyph" aria-hidden="true"><PhPencilSimple v-if="chatSettingEditor === 'remark'" weight="bold" :size="26" /><PhBrain v-else-if="chatSettingEditor === 'memory'" weight="bold" :size="26" /><PhImages v-else-if="chatSettingEditor === 'images'" weight="bold" :size="26" /><PhUserCircle v-else-if="chatSettingEditor === 'avatar-shape'" weight="bold" :size="26" /><PhChatCircle v-else-if="chatSettingEditor === 'bubble-style' || chatSettingEditor === 'human-like-reply'" weight="bold" :size="26" /><PhPalette v-else-if="chatSettingEditor === 'bubble-color'" weight="bold" :size="26" /><PhMapPin v-else-if="chatSettingEditor === 'long-distance'" weight="bold" :size="26" /><PhBuildings v-else-if="chatSettingEditor === 'city-mapping'" weight="bold" :size="26" /><PhSlidersHorizontal v-else weight="bold" :size="26" /></span>
-        <h3>{{ chatChoiceConfig[chatSettingEditor]?.title || (chatSettingEditor === 'remark' ? '聊天备注' : chatSettingEditor === 'memory' ? '角色短期记忆' : chatSettingEditor === 'images' ? '图片消息记忆' : chatSettingEditor === 'city-mapping' ? '虚拟城市与真实城市' : '图片传输画质') }}</h3>
-        <template v-if="chatSettingEditor === 'quality' || chatChoiceConfig[chatSettingEditor]">
+        <span class="dialog-glyph" aria-hidden="true"><PhGlobe v-if="chatSettingEditor === 'timezone'" weight="bold" :size="26" /><PhCake v-else-if="chatSettingEditor === 'character-dynamic-birthday' || chatSettingEditor === 'user-dynamic-birthday'" weight="bold" :size="26" /><PhPencilSimple v-else-if="chatSettingEditor === 'remark'" weight="bold" :size="26" /><PhBrain v-else-if="chatSettingEditor === 'memory'" weight="bold" :size="26" /><PhImages v-else-if="chatSettingEditor === 'images'" weight="bold" :size="26" /><PhUserCircle v-else-if="chatSettingEditor === 'avatar-shape'" weight="bold" :size="26" /><PhChatCircle v-else-if="chatSettingEditor === 'bubble-style' || chatSettingEditor === 'human-like-reply'" weight="bold" :size="26" /><PhPalette v-else-if="chatSettingEditor === 'bubble-color'" weight="bold" :size="26" /><PhMapPin v-else-if="chatSettingEditor === 'long-distance'" weight="bold" :size="26" /><PhBuildings v-else-if="chatSettingEditor === 'city-mapping'" weight="bold" :size="26" /><PhSlidersHorizontal v-else weight="bold" :size="26" /></span>
+        <h3>{{ chatSettingEditor === 'timezone' ? '地区与时区设置' : chatSettingEditor === 'character-dynamic-birthday' ? '角色动态生日' : chatSettingEditor === 'user-dynamic-birthday' ? '我的动态生日' : (chatChoiceConfig[chatSettingEditor]?.title || (chatSettingEditor === 'remark' ? '聊天备注' : chatSettingEditor === 'memory' ? '角色短期记忆' : chatSettingEditor === 'images' ? '图片消息记忆' : chatSettingEditor === 'city-mapping' ? '虚拟城市与真实城市' : '图片传输画质')) }}</h3>
+        <template v-if="chatSettingEditor === 'timezone'">
+          <div class="timezone-editor">
+            <!-- 双方时差对比卡片 -->
+            <div v-if="currentTzDiff" class="timezone-diff-banner">
+              <div class="diff-header">
+                <span class="diff-badge">🕒 时差对比</span>
+                <strong class="diff-title">{{ currentTzDiff.diffSummary }}</strong>
+              </div>
+              <div class="diff-times-grid">
+                <div class="diff-time-col">
+                  <span class="diff-time-who">我 ({{ timezoneDraft.userRegion || '所在地' }})</span>
+                  <strong class="diff-time-val">{{ currentTzDiff.userTime }}</strong>
+                  <small class="diff-time-offset">{{ currentTzDiff.userOffsetLabel }}</small>
+                </div>
+                <div class="diff-divider">⇄</div>
+                <div class="diff-time-col">
+                  <span class="diff-time-who">角色 ({{ timezoneDraft.characterRegion || '所在地' }})</span>
+                  <strong class="diff-time-val">{{ currentTzDiff.charTime }}</strong>
+                  <small class="diff-time-offset">{{ currentTzDiff.charOffsetLabel }}</small>
+                </div>
+              </div>
+            </div>
+
+            <!-- 我（用户）地区与时区 -->
+            <fieldset class="timezone-fieldset">
+              <legend>我（用户）所在地区</legend>
+              <div class="tz-current-badge">
+                <span>当前：<strong>{{ timezoneDraft.userRegion || '未设置' }}</strong> ({{ timezoneDraft.userTimezone || '未选择' }})</span>
+              </div>
+              <div class="tz-search-box">
+                <input
+                  v-model="timezoneDraft.userSearchQuery"
+                  type="text"
+                  placeholder="搜索城市/国家（如：北京、伦敦、纽约）"
+                  class="tz-search-input"
+                />
+              </div>
+              <div v-if="timezoneDraft.userSearchQuery.trim()" class="tz-dropdown-list">
+                <button
+                  v-for="item in searchRegions(timezoneDraft.userSearchQuery)"
+                  :key="item.name + item.timeZone"
+                  type="button"
+                  class="tz-dropdown-item"
+                  @click="pickTimezone('user', item)"
+                >
+                  <span>{{ item.flag }} {{ item.country }} · <strong>{{ item.name }}</strong> ({{ item.en }})</span>
+                  <small>{{ item.timeZone }} · {{ item.offsetLabel }}</small>
+                </button>
+              </div>
+              <div class="tz-quick-chips">
+                <span class="chips-label">常用：</span>
+                <button
+                  v-for="chip in USER_QUICK_REGIONS"
+                  :key="chip.name"
+                  type="button"
+                  class="tz-quick-chip"
+                  :class="{ on: timezoneDraft.userRegion === chip.name }"
+                  @click="pickTimezone('user', chip)"
+                >
+                  {{ chip.name }}
+                </button>
+              </div>
+            </fieldset>
+
+            <!-- 角色所在地区与时区 -->
+            <fieldset class="timezone-fieldset">
+              <legend>角色所在地区</legend>
+              <div class="tz-current-badge">
+                <span>当前：<strong>{{ timezoneDraft.characterRegion || '未设置' }}</strong> ({{ timezoneDraft.characterTimezone || '未选择' }})</span>
+              </div>
+              <div class="tz-search-box">
+                <input
+                  v-model="timezoneDraft.charSearchQuery"
+                  type="text"
+                  placeholder="搜索城市/国家（如：东京、巴黎、洛杉矶）"
+                  class="tz-search-input"
+                />
+              </div>
+              <div v-if="timezoneDraft.charSearchQuery.trim()" class="tz-dropdown-list">
+                <button
+                  v-for="item in searchRegions(timezoneDraft.charSearchQuery)"
+                  :key="item.name + item.timeZone"
+                  type="button"
+                  class="tz-dropdown-item"
+                  @click="pickTimezone('character', item)"
+                >
+                  <span>{{ item.flag }} {{ item.country }} · <strong>{{ item.name }}</strong> ({{ item.en }})</span>
+                  <small>{{ item.timeZone }} · {{ item.offsetLabel }}</small>
+                </button>
+              </div>
+              <div class="tz-quick-chips">
+                <span class="chips-label">常用：</span>
+                <button
+                  v-for="chip in CHARACTER_QUICK_REGIONS"
+                  :key="chip.name"
+                  type="button"
+                  class="tz-quick-chip"
+                  :class="{ on: timezoneDraft.characterRegion === chip.name }"
+                  @click="pickTimezone('character', chip)"
+                >
+                  {{ chip.name }}
+                </button>
+              </div>
+            </fieldset>
+
+            <p class="tz-hint">设置后角色会知晓彼此的当地时间与时差，在早晚问候、作息与日常互动中保持真实的生活节奏。</p>
+          </div>
+          <footer>
+            <button type="button" @click="chatSettingEditor = ''">取消</button>
+            <button type="submit">保存</button>
+          </footer>
+        </template>
+        <template v-else-if="chatSettingEditor === 'character-dynamic-birthday' || chatSettingEditor === 'user-dynamic-birthday'">
+          <div class="dynamic-birthday-editor">
+            <div class="dynamic-birthday-switch-row">
+              <div class="switch-row-text">
+                <strong>开启动态生日感知</strong>
+                <p>根据当前现实年份自动成长认知，让{{ chatSettingEditor === 'character-dynamic-birthday' ? '角色' : '你' }}拥有真实的年龄与生日感知。</p>
+              </div>
+              <button
+                type="button"
+                class="toggle-switch"
+                :class="{ on: dynamicBirthdayDraft.enabled }"
+                role="switch"
+                :aria-checked="dynamicBirthdayDraft.enabled"
+                @click="dynamicBirthdayDraft.enabled = !dynamicBirthdayDraft.enabled"
+              ><i /></button>
+            </div>
+
+            <label class="chat-setting-editor-field">
+              <span>{{ chatSettingEditor === 'character-dynamic-birthday' ? '角色出生日期' : '我的出生日期' }}</span>
+              <input
+                v-model="dynamicBirthdayDraft.birthday"
+                type="date"
+                class="dynamic-birthday-date-input"
+              />
+            </label>
+
+            <div v-if="dynamicBirthdayDraft.birthday" class="dynamic-birthday-age-card">
+              <div class="age-card-main">
+                <span>当前真实年龄：</span>
+                <strong>{{ calcDynamicAge(dynamicBirthdayDraft.birthday) ?? '—' }} 岁</strong>
+                <span v-if="isBirthdayToday(dynamicBirthdayDraft.birthday)" class="birthday-tag">🎂 今天生日！</span>
+              </div>
+              <p class="age-card-hint">
+                根据现实当前年份（{{ new Date().getFullYear() }}年）实时推算。例如设定 1999 年出生，在 2026 年认知即为 27 岁，随着现实年份递增。
+              </p>
+            </div>
+            <p v-else class="dynamic-birthday-empty-hint">
+              请选择或输入出生日期。例如设定 1999 年出生，在 2026 年就会知晓自己是 27 岁。
+            </p>
+          </div>
+          <footer>
+            <button type="button" @click="chatSettingEditor = ''">取消</button>
+            <button type="submit">保存</button>
+          </footer>
+        </template>
+        <template v-else-if="chatSettingEditor === 'quality' || chatChoiceConfig[chatSettingEditor]">
           <div class="chat-setting-quality-options" role="radiogroup" aria-label="选择项">
             <button v-for="option in choiceOptionsOf(chatSettingEditor)" :key="option.id" type="button" class="chat-setting-quality-option" :class="{ 'is-selected': chatSettingEditorValue === option.id }" role="radio" :aria-checked="chatSettingEditorValue === option.id" @click="chatSettingEditorValue = option.id; saveChatSettingEditor()">
               <span><strong>{{ option.label }}</strong><small v-if="option.tokens">{{ option.tokens }} tokens/张</small></span><i v-if="chatSettingEditorValue === option.id" aria-hidden="true">✓</i>
@@ -6087,6 +6518,43 @@ function dismissFriendRequest(request) {
 .chat-setting-editor-card .city-mapping-fields{width:100%;min-width:0;margin:0 0 14px;padding:0;border:0;display:grid;gap:10px}
 .chat-setting-editor-card .city-mapping-fields legend{padding:0;margin:0 0 2px;font-size:13px;font-weight:600;color:#424348}
 .chat-setting-editor-card .city-mapping-hint{margin:2px 0 0;font-size:12px;line-height:1.6;color:#8e8e93}
+.dynamic-birthday-editor{width:100%!important;display:flex!important;flex-direction:column!important;gap:14px!important;box-sizing:border-box!important}
+.dynamic-birthday-switch-row{width:100%!important;box-sizing:border-box!important;display:flex!important;align-items:center!important;justify-content:space-between!important;gap:12px!important;padding:12px 14px!important;border-radius:18px!important;background:rgba(120,124,132,.1)!important;text-align:left!important}
+.dynamic-birthday-switch-row .switch-row-text strong{font-size:13px!important;font-weight:600!important;color:#1c1c1e!important}
+.dynamic-birthday-switch-row .switch-row-text p{margin:4px 0 0!important;font-size:11px!important;line-height:1.45!important;color:#8e8e93!important}
+.dynamic-birthday-date-input{font-family:inherit!important;-webkit-appearance:none!important;appearance:none!important}
+.dynamic-birthday-age-card{width:100%!important;box-sizing:border-box!important;padding:12px 14px!important;border-radius:18px!important;background:rgba(120,140,180,.1)!important;border:1px solid rgba(120,140,180,.15)!important;text-align:left!important}
+.dynamic-birthday-age-card .age-card-main{display:flex!important;align-items:center!important;gap:6px!important;font-size:13px!important;font-weight:500!important;color:#1c1c1e!important}
+.dynamic-birthday-age-card .age-card-main strong{font-size:17px!important;font-weight:700!important;color:#1c1c1e!important}
+.dynamic-birthday-age-card .birthday-tag{display:inline-block!important;padding:2px 8px!important;border-radius:999px!important;background:#ff4757!important;color:#fff!important;font-size:11px!important;font-weight:600!important}
+.dynamic-birthday-age-card .age-card-hint{margin:6px 0 0!important;font-size:11px!important;line-height:1.5!important;color:#78808a!important}
+.dynamic-birthday-empty-hint{margin:4px 0 0!important;font-size:12px!important;line-height:1.55!important;color:#8e8e93!important;text-align:left!important}
+.timezone-editor{width:100%!important;display:flex!important;flex-direction:column!important;gap:12px!important;box-sizing:border-box!important;max-height:65vh!important;overflow-y:auto!important;padding:2px 2px 6px!important}
+.timezone-diff-banner{width:100%!important;box-sizing:border-box!important;padding:12px 14px!important;border-radius:18px!important;background:linear-gradient(135deg,rgba(120,150,220,.12),rgba(140,120,220,.08))!important;border:1px solid rgba(130,150,220,.2)!important;text-align:left!important}
+.timezone-diff-banner .diff-header{display:flex!important;align-items:center!important;gap:8px!important;margin-bottom:8px!important}
+.timezone-diff-banner .diff-badge{display:inline-block!important;padding:2px 7px!important;border-radius:999px!important;background:rgba(120,150,220,.2)!important;color:#3b66bc!important;font-size:10px!important;font-weight:600!important}
+.timezone-diff-banner .diff-title{font-size:13px!important;font-weight:700!important;color:#1c1c1e!important}
+.timezone-diff-banner .diff-times-grid{display:grid!important;grid-template-columns:1fr auto 1fr!important;align-items:center!important;gap:8px!important;background:rgba(255,255,255,.6)!important;padding:8px 10px!important;border-radius:14px!important}
+.timezone-diff-banner .diff-time-col{display:flex!important;flex-direction:column!important;align-items:center!important;text-align:center!important}
+.timezone-diff-banner .diff-time-who{font-size:11px!important;color:#78808a!important;font-weight:500!important}
+.timezone-diff-banner .diff-time-val{font-size:14px!important;font-weight:700!important;color:#1c1c1e!important;margin:2px 0 1px!important}
+.timezone-diff-banner .diff-time-offset{font-size:10px!important;color:#8e8e93!important}
+.timezone-diff-banner .diff-divider{color:#a0a4aa!important;font-size:14px!important;font-weight:600!important}
+.timezone-fieldset{width:100%!important;min-width:0!important;box-sizing:border-box!important;margin:0!important;padding:10px 12px!important;border:0!important;border-radius:16px!important;background:rgba(120,124,132,.08)!important;text-align:left!important;display:flex!important;flex-direction:column!important;gap:7px!important}
+.timezone-fieldset legend{padding:0!important;font-size:12px!important;font-weight:600!important;color:#44474e!important;margin-bottom:2px!important}
+.tz-current-badge{font-size:12px!important;color:#5d6269!important}
+.tz-current-badge strong{color:#1c1c1e!important;font-weight:600!important}
+.tz-search-box{width:100%!important}
+.tz-search-input{width:100%!important;height:36px!important;box-sizing:border-box!important;padding:0 14px!important;border:0!important;border-radius:999px!important;background:rgba(255,255,255,.85)!important;font-size:13px!important;color:#1c1c1e!important;outline:none!important}
+.tz-dropdown-list{display:flex!important;flex-direction:column!important;gap:3px!important;max-height:130px!important;overflow-y:auto!important;background:rgba(255,255,255,.9)!important;padding:5px!important;border-radius:14px!important;border:1px solid rgba(120,124,132,.15)!important}
+.tz-dropdown-item{display:flex!important;flex-direction:column!important;align-items:flex-start!important;padding:5px 8px!important;border:0!important;border-radius:8px!important;background:transparent!important;color:#1c1c1e!important;font-size:12px!important;text-align:left!important;cursor:pointer!important}
+.tz-dropdown-item:active{background:rgba(120,124,132,.14)!important}
+.tz-dropdown-item small{color:#8e8e93!important;font-size:10px!important}
+.tz-quick-chips{display:flex!important;align-items:center!important;gap:5px!important;flex-wrap:wrap!important;padding-top:2px!important}
+.tz-quick-chips .chips-label{font-size:11px!important;color:#8e8e93!important}
+.tz-quick-chip{height:25px!important;padding:0 9px!important;border:0!important;border-radius:999px!important;background:rgba(255,255,255,.75)!important;color:#333!important;font-size:11px!important;cursor:pointer!important}
+.tz-quick-chip.on{background:#1c1c1e!important;color:#fff!important;font-weight:600!important}
+.tz-hint{margin:0!important;font-size:11px!important;line-height:1.5!important;color:#8e8e93!important;text-align:left!important}
 .chat-setting-editor-field input{width:100%!important;height:44px!important;box-sizing:border-box!important;padding:0 18px!important;border:0!important;border-radius:999px!important;outline:none!important;background:rgba(120,124,132,.12)!important;color:#1c1c1e!important;font:inherit!important;font-size:14px!important;box-shadow:none!important}
 .chat-setting-editor-field input:focus{background:rgba(120,124,132,.18)!important;box-shadow:none!important}
 .chat-setting-quality-options{width:100%!important;display:grid!important;gap:8px!important}
