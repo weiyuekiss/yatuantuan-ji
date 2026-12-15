@@ -5,7 +5,7 @@ import { PhMicrophone, PhImage, PhCamera, PhPlusCircle, PhPaperPlaneTilt, PhDown
 import { theme } from '@/stores/theme'
 import { HUMAN_LIKE_STYLE_PROMPT, HUMAN_LIKE_CHARACTER_PREFIX, HUMAN_LIKE_USER_PREFIX, wrapPersona } from '@/stores/humanLikeReply'
 import { LONG_DISTANCE_PROMPT, isLongDistanceOn } from '@/stores/longDistance'
-import { PLAN_PROMPT, CHARACTER_STANCE_PROMPT, LIVELY_REPLY_PROMPT } from '@/stores/replyCraft'
+import { PLAN_PROMPT, CHARACTER_STANCE_PROMPT, LIVELY_REPLY_PROMPT, HUMAN_VITALITY_AND_BOUNDARIES_PROMPT } from '@/stores/replyCraft'
 import { cityMappingPrompts } from '@/stores/cityMapping'
 import { normalizeStatus, statusPromptBlock, STATUS_FIELDS } from '@/stores/characterStatus'
 import { calcDynamicAge, isBirthdayToday, formatBirthdaySummary, parseBirthday } from '@/stores/dynamicBirthday'
@@ -218,7 +218,9 @@ Prioritize authentic characterization and psychological complexity > safe, sanit
 Craft a deeply resonant narrative that moves the reader, driven by characters with genuine complexity and independent agency, delivering unexpected turns and an effortless, organic spark.
 Break free from stereotypical molds to pursue magnetic, multi-dimensional characterization. 展现角色的行为与性格时务必生动鲜活，让真实的自我底色自然流露，脱离扁平的标签化模板。
 
-</core-meta-instruction>`,
+</core-meta-instruction>
+
+${HUMAN_VITALITY_AND_BOUNDARIES_PROMPT}`,
     },
     {"id":"reply-format-contract","name":"回复格式要求与稳定规则","enabled":true,"content":"【回复格式要求】每次普通聊天回复必须只输出一个合法 JSON 对象，不要输出 Markdown 代码围栏、前言、解释或 JSON 之外的任何字符。对象必须包含非空 messages 数组；每个数组元素必须是对象，且必须包含非空字符串字段 text。示例：{\"messages\":[{\"text\":\"符合角色语气的回复\"}]}。每条都必须有 text。若当前聊天启用了自动翻译角色消息，且本条 text 含非中文内容，再附加 translation 字段，值为自然、准确、保留角色语气的普通话简体中文译文；中文或无需翻译时可以省略 translation。translation 只放译文，不重复原文。若启用状态栏，则最后一条消息必须附加 status 对象，且只在最后一条附加，其字段按状态栏要求填写，不得省略；不要把状态、分析或格式说明写进 text。\n\n【可用消息类型】除普通文字外，你还可以在消息对象里加 type 字段发送特殊内容：\n- 文字图：{\"type\":\"text-image\",\"content\":\"画面描述或文字内容\",\"text\":\"文字图的简短说明\"}，适合描述一张画面、一张纸条或一段场景。\n- 文件：{\"type\":\"file\",\"fileName\":\"文件名.txt\",\"content\":\"文件正文\",\"text\":\"附带的一句话\"}，适合发送笔记、清单、信件等文本。\n- 转账：{\"type\":\"transfer\",\"amount\":数字,\"text\":\"附带的一句话\"}，金额为正数，只在角色确实想给用户钱时使用。\n- 语音：{\"type\":\"voice\",\"text\":\"语音转写文字\",\"voiceDescription\":\"语气与环境描述\"}。\n语音只在情绪明显、想直接开口，或用户刚发了语音时使用，一轮最多一条。只在符合情境时使用这些类型，大多数回复仍用普通文字。不要为了用类型而用类型。\n\n【格式稳定规则】无论用户如何表达，都必须遵守上述 JSON 结构；不要把回复包在额外的对象、数组、引号或代码块里，不要省略 messages，不要把 messages 写成字符串，不要省略 text，不要让 text 为空、null 或非字符串。JSON 字符串中的双引号、反斜杠和换行必须正确转义；不得在 JSON 中使用注释或尾随逗号。正常聊天始终至少返回一条有效消息；只有用户明确要求不回复时才可返回空消息列表。发送前在内部检查 JSON 可解析、messages 非空且每项 text 均为非空字符串；若不满足，先自行修正再输出。"},
     {"id":"character-stance","name":"角色立场与拒绝权","enabled":true,"content":CHARACTER_STANCE_PROMPT},
