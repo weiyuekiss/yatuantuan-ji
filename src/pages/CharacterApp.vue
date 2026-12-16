@@ -1653,4 +1653,39 @@ button,input{font:inherit}
 .avatar-ok:hover{background:rgba(120,140,128,.3)}
 .avatar-ok:disabled{opacity:.4;cursor:default}
 .character-app .nb-avatar-btn:active,.character-app .avatar-card button:active{transform:none!important;box-shadow:none!important;filter:none!important}
+
+/* 人物应用：统一放大为常规手机应用标准字号 */
+.roster-title{font-size:18px}
+.roster-count{font-size:13px}
+.roster-tab{height:30px;padding:0 13px;font-size:13.5px}
+.roster-name{font-size:16px}
+.roster-meta{font-size:13px}
+.roster-empty{font-size:14px}
+.roster-float button{height:34px;min-width:34px;padding:0 14px;font-size:13.5px}
+
+.nb-page .nb-head h1{font-size:18px!important}
+.nb-page .nb-head p{font-size:13px}
+.nb-page .nb-photo-empty small{font-size:12px}
+.nb-page .nb-field>span{font-size:13px}
+.nb-page input,.nb-page textarea,.nb-page select{font-size:15px!important}
+.nb-page .nb-field input,.nb-page .nb-field select{height:38px;padding:0 12px}
+.nb-page .nb-field-name input{height:42px;font-size:16px!important}
+.nb-page .nb-block-head h2{font-size:15px!important}
+.nb-page .nb-block textarea{min-height:100px;padding:10px 12px;line-height:1.65}
+.nb-page .nb-hint,.nb-page .brief-error,.nb-page .nb-foot,.nb-page .pf-delete{font-size:12.5px}
+.nb-page .nb-brief-btn{padding:6px 12px;font-size:13px!important}
+.nb-page .nb-save{height:36px;padding:0 18px;font-size:14px!important}
+.nb-avatar-btn{height:30px;padding:0 14px;font-size:13px}
+
+.character-app .nb-modal-card h2{font-size:16px!important}
+.character-app .nb-modal-card textarea{font-size:15px!important}
+.character-app .nb-modal-card footer button{height:38px;font-size:14.5px!important}
+.nbdel-card h2{font-size:16px}
+.nbdel-card p{font-size:13.5px}
+.nbdel-actions button{height:38px;font-size:14px}
+.avatar-card h2{font-size:16px}
+.avatar-pick,.avatar-zoom,.avatar-seg button,.avatar-change{font-size:13px}
+.avatar-seg button{height:32px}
+.avatar-actions button{height:38px;font-size:14px}
+.avatar-error{font-size:12.5px}
 </style>

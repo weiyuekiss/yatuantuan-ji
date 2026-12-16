@@ -890,3 +890,107 @@
   outline: 2px solid #8d9eaf;
   outline-offset: 3px;
 }
+
+/* 统一调整为常规手机应用字号，提升可读性与点按舒适度 */
+.ios-title,
+.ios-page-title {
+  font-size: 20px;
+}
+.ios-account-text strong,
+.ios-hero-name {
+  font-size: 17px;
+}
+.ios-account-text small,
+.ios-hero-meta,
+.ios-section-label,
+.ios-note,
+.ios-hint,
+.ios-empty {
+  font-size: 13px;
+}
+.settings-app .ios-row,
+.settings-app button.ios-row,
+.settings-app label.ios-row,
+.ios-row,
+.settings-app .ios-row-text,
+.ios-row-text {
+  font-size: 15px;
+}
+.settings-app .ios-row,
+.settings-app button.ios-row,
+.settings-app label.ios-row,
+.ios-row {
+  min-height: 50px;
+  padding: 10px 14px;
+  gap: 12px;
+}
+.ios-icon {
+  width: 30px;
+  height: 30px;
+  border-radius: 8px;
+  font-size: 13px;
+}
+.ios-field {
+  min-height: 46px;
+  padding: 8px 14px;
+}
+.ios-field > span:first-child {
+  width: 76px;
+  font-size: 15px;
+}
+.ios-input,
+.ios-textarea,
+.ios-mono,
+.ios-model-row,
+.ios-search .ios-input,
+.ios-alert-input,
+.ios-hero-bio {
+  font-size: 14.5px;
+}
+.ios-input::placeholder,
+.ios-textarea::placeholder {
+  font-size: 14px;
+}
+.ios-model-row {
+  min-height: 44px;
+  padding: 10px 14px;
+}
+.ios-btn,
+.ios-sheet-btn {
+  height: 42px;
+  font-size: 15px;
+}
+.ios-btn-pill,
+.ios-chip,
+.ios-field-action,
+.ios-segment button,
+.ios-counter,
+.ios-pill {
+  font-size: 13.5px;
+}
+.ios-btn-pill {
+  height: 32px;
+  padding: 0 14px;
+}
+.ios-segment button {
+  height: 34px;
+}
+.ios-alert h2,
+.ios-sheet-title {
+  font-size: 17px;
+}
+.ios-alert p,
+.ios-sheet-text {
+  font-size: 14px;
+}
+.ios-alert-input {
+  height: 40px;
+}
+.ios-alert-btns button {
+  height: 38px;
+  font-size: 14.5px;
+}
+.ios-toast {
+  font-size: 14px;
+}
+

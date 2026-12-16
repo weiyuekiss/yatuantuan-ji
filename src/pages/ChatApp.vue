@@ -4195,17 +4195,17 @@ function dismissFriendRequest(request) {
         <header class="my-sub-header"><button type="button" aria-label="返回" @click="momentsSettingsOpen = false"><ChevronLeft :size="22" :stroke-width="1.8" /></button><i /></header>
         <div class="my-sub-body">
 <div class="my-sub-list">
-          <div class="my-row"><span class="preference-icon t-purple" aria-hidden="true"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="6" width="18" height="14" rx="3"/><circle cx="12" cy="13" r="3.5"/><path d="M8 6l1.5-2h5L16 6"/></svg></span><span class="preference-copy"><strong>朋友圈</strong><small>关闭后仍可查看历史动态，但不能发布或互动</small></span><button class="toggle-pill" :class="{ on: momentsSettings.enabled }" type="button" role="switch" :aria-checked="momentsSettings.enabled" @click="momentsSettings.enabled = !momentsSettings.enabled"><i /></button></div>
+          <div class="my-row"><span class="preference-icon ic-violet" aria-hidden="true"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="6" width="18" height="14" rx="3"/><circle cx="12" cy="13" r="3.5"/><path d="M8 6l1.5-2h5L16 6"/></svg></span><span class="preference-copy"><strong>朋友圈</strong><small>关闭后仍可查看历史动态，但不能发布或互动</small></span><button class="toggle-pill" :class="{ on: momentsSettings.enabled }" type="button" role="switch" :aria-checked="momentsSettings.enabled" @click="momentsSettings.enabled = !momentsSettings.enabled"><i /></button></div>
           
-          <div class="my-row"><span class="preference-icon t-teal" aria-hidden="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8Z"/></svg></span><span class="preference-copy"><strong>角色发动态</strong><small>按角色设定和可见内容生成；没有自然内容时可以不发</small></span><button class="toggle-pill" :class="{ on: momentsSettings.characterPosts }" type="button" role="switch" :aria-checked="momentsSettings.characterPosts" :disabled="!momentsSettings.enabled" @click="momentsSettings.characterPosts = !momentsSettings.characterPosts"><i /></button></div>
+          <div class="my-row"><span class="preference-icon ic-teal" aria-hidden="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8Z"/></svg></span><span class="preference-copy"><strong>角色发动态</strong><small>按角色设定和可见内容生成；没有自然内容时可以不发</small></span><button class="toggle-pill" :class="{ on: momentsSettings.characterPosts }" type="button" role="switch" :aria-checked="momentsSettings.characterPosts" :disabled="!momentsSettings.enabled" @click="momentsSettings.characterPosts = !momentsSettings.characterPosts"><i /></button></div>
           
-          <div class="my-row"><span class="preference-icon t-blue" aria-hidden="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v11H9l-5 4Z"/><path d="M8.5 10.5h.01M12 10.5h.01M15.5 10.5h.01"/></svg></span><span class="preference-copy"><strong>角色评论与回复</strong><small>仅对可见动态且关系依据明确的内容评论</small></span><button class="toggle-pill" :class="{ on: momentsSettings.characterInteractions }" type="button" role="switch" :aria-checked="momentsSettings.characterInteractions" :disabled="!momentsSettings.enabled" @click="momentsSettings.characterInteractions = !momentsSettings.characterInteractions"><i /></button></div>
+          <div class="my-row"><span class="preference-icon ic-sky" aria-hidden="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v11H9l-5 4Z"/><path d="M8.5 10.5h.01M12 10.5h.01M15.5 10.5h.01"/></svg></span><span class="preference-copy"><strong>角色评论与回复</strong><small>仅对可见动态且关系依据明确的内容评论</small></span><button class="toggle-pill" :class="{ on: momentsSettings.characterInteractions }" type="button" role="switch" :aria-checked="momentsSettings.characterInteractions" :disabled="!momentsSettings.enabled" @click="momentsSettings.characterInteractions = !momentsSettings.characterInteractions"><i /></button></div>
           
-          <div class="my-row"><span class="preference-icon t-lilac" aria-hidden="true"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 3.6-6 8-6s8 2 8 6"/></svg></span><span class="preference-copy"><strong>虚构访客</strong><small>允许陌生访客查看公开动态，并可能留下评论或回复</small></span><button class="toggle-pill" :class="{ on: momentsSettings.fictionalVisitors }" type="button" role="switch" :aria-checked="momentsSettings.fictionalVisitors" :disabled="!momentsSettings.enabled" @click="setFictionalVisitorsEnabled(!momentsSettings.fictionalVisitors)"><i /></button></div>
+          <div class="my-row"><span class="preference-icon ic-rose" aria-hidden="true"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 3.6-6 8-6s8 2 8 6"/></svg></span><span class="preference-copy"><strong>虚构访客</strong><small>允许陌生访客查看公开动态，并可能留下评论或回复</small></span><button class="toggle-pill" :class="{ on: momentsSettings.fictionalVisitors }" type="button" role="switch" :aria-checked="momentsSettings.fictionalVisitors" :disabled="!momentsSettings.enabled" @click="setFictionalVisitorsEnabled(!momentsSettings.fictionalVisitors)"><i /></button></div>
           <div v-if="fictionalVisitorsConfirmOpen" class="visitor-warning-inline" role="alertdialog" aria-modal="false" aria-labelledby="visitor-warning-title"><div class="visitor-warning-heading"><span>!</span><strong id="visitor-warning-title">开启虚构访客前请留意</strong></div><p>开启后，系统会调用当前 AI API 预设生成虚构访客及其评论、回复，可能产生 API 费用；访客只能接触公开动态，互动会保存在本机。</p><p><strong>如果你希望朋友圈只用于自己与恋人的私密互动，建议不要开启。</strong>请勿在公开动态中分享不希望被模拟陌生访客看到的内容。</p><div class="visitor-warning-actions"><button type="button" @click="cancelFictionalVisitors">暂不开启</button><button type="button" class="visitor-warning-confirm" @click="confirmFictionalVisitors">我已了解，确认开启</button></div></div>
           <div class="preference-note"><span>!</span> 访客仅能接触公开动态；私密及部分好友动态不会提供给访客。</div>
           
-          <div class="my-row"><span class="preference-icon t-yellow" aria-hidden="true"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg></span><span class="preference-copy"><strong>自动生成</strong><small>仅应用页面打开期间运行；关闭页面不会后台生成</small></span><button class="toggle-pill" :class="{ on: momentsSettings.autoGenerate }" type="button" role="switch" :aria-checked="momentsSettings.autoGenerate" :disabled="!momentsSettings.enabled" @click="momentsSettings.autoGenerate = !momentsSettings.autoGenerate"><i /></button></div>
+          <div class="my-row"><span class="preference-icon ic-amber" aria-hidden="true"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg></span><span class="preference-copy"><strong>自动生成</strong><small>仅应用页面打开期间运行；关闭页面不会后台生成</small></span><button class="toggle-pill" :class="{ on: momentsSettings.autoGenerate }" type="button" role="switch" :aria-checked="momentsSettings.autoGenerate" :disabled="!momentsSettings.enabled" @click="momentsSettings.autoGenerate = !momentsSettings.autoGenerate"><i /></button></div>
           <div class="moments-interval-control" :class="{ disabled: !momentsSettings.enabled || !momentsSettings.autoGenerate }">
             <div class="moments-interval-heading"><span>自动生成间隔</span><strong>{{ momentsSettings.generationIntervalMinutes }} 分钟</strong></div>
             <input v-model.number="momentsSettings.generationIntervalMinutes" class="moments-interval-slider" type="range" min="1" max="1440" step="1" aria-label="自动生成间隔分钟数" :disabled="!momentsSettings.enabled || !momentsSettings.autoGenerate" />
@@ -8155,9 +8155,110 @@ function dismissFriendRequest(request) {
   accent-color: #1d2024;
 }
 .chat-settings-section-divider {
-  margin: 14px 2px 4px;
-  font-size: 11.5px;
+  margin: 16px 2px 6px;
+  font-size: 13px;
   font-weight: 600;
   color: #8a8e94;
+}
+
+/* 朋友圈设置页同步「我的」页：放大多彩圆形图标 + 正常应用字号 */
+.my-sub-page .my-sub-list .my-row {
+  min-height: 58px !important;
+  padding: 11px 2px !important;
+  gap: 12px !important;
+}
+.my-sub-page .my-sub-list .preference-icon {
+  width: 38px !important;
+  height: 38px !important;
+  border-radius: 50% !important;
+  flex: none;
+  display: grid;
+  place-items: center;
+}
+.my-sub-page .my-sub-list .preference-icon svg {
+  width: 19px !important;
+  height: 19px !important;
+}
+.my-sub-page .my-sub-list .preference-copy strong {
+  font-size: 15px !important;
+  line-height: 1.4;
+}
+.my-sub-page .my-sub-list .preference-copy small {
+  font-size: 12.5px !important;
+  line-height: 1.45;
+}
+.my-sub-page .preference-note,
+.my-sub-page .moments-interval-control small {
+  font-size: 12.5px !important;
+  line-height: 1.55;
+}
+.my-sub-page .moments-interval-heading,
+.my-sub-page .moments-interval-custom,
+.my-sub-page .moments-interval-custom input {
+  font-size: 14px !important;
+}
+
+/* 我的页 & 聊天设置页：调整为一般手机应用的标准舒适字号 */
+.chat-app .my-page .my-profile strong {
+  font-size: 18px !important;
+}
+.chat-app .my-page .my-row {
+  min-height: 58px;
+  padding: 11px 2px;
+  gap: 12px;
+}
+.chat-app .my-page .my-row-copy strong,
+.chat-settings-page .chat-setting-copy strong,
+.chat-settings-page .history-action-row {
+  font-size: 15px !important;
+  line-height: 1.4;
+}
+.chat-app .my-page .my-row-copy small,
+.chat-settings-page .chat-setting-copy small {
+  font-size: 12.5px !important;
+  line-height: 1.45;
+}
+.chat-app .my-page .my-chevron,
+.chat-settings-page .my-chevron,
+.chat-settings-page .inline-expand-arrow {
+  font-size: 20px;
+}
+.chat-settings-page .chat-settings-intro h3 {
+  font-size: 18px !important;
+}
+.chat-settings-page .chat-settings-tab {
+  min-height: 38px;
+  font-size: 14px;
+}
+.chat-settings-page .chat-setting-card {
+  min-height: 58px;
+  padding: 12px 2px;
+}
+.chat-settings-page .inline-text-input,
+.chat-settings-page .inline-date-input,
+.chat-settings-page .inline-lorebook-row,
+.chat-settings-page .flavor-name {
+  font-size: 14.5px;
+}
+.chat-settings-page .inline-field-block > span,
+.chat-settings-page .inline-city-title,
+.chat-settings-page .inline-age-card,
+.chat-settings-page .inline-clear-btn,
+.chat-settings-page .inline-choice-pill strong,
+.chat-settings-page .inline-mini-segment button,
+.chat-settings-page .inline-color-option,
+.chat-settings-page .flavor-badge-pill {
+  font-size: 13px;
+}
+.chat-settings-page .inline-panel-hint,
+.chat-settings-page .flavor-desc,
+.chat-settings-page .chat-settings-footnote {
+  font-size: 12px;
+}
+.chat-settings-page .inline-stepper input {
+  font-size: 14px;
+}
+.chat-settings-page .auto-status-interval {
+  font-size: 13px;
 }
 </style>
