@@ -7418,4 +7418,264 @@ function dismissFriendRequest(request) {
   background: rgba(0, 0, 0, 0.11);
   transform: scale(0.99);
 }
+
+/* 聊天设置 & 我的页：美观的无阴影无边框纯白圆角卡片样式 */
+.chat-settings-page,
+.chat-settings-header,
+.chat-app:has(.my-page),
+.chat-app:has(.my-page) > .chat-content,
+.chat-app .my-page,
+.my-sub-overlay,
+.my-sub-page,
+.my-sub-header {
+  background: #f4f5f7 !important;
+  --bottom-nav-surface: #f4f5f7;
+}
+
+.chat-settings-scroll {
+  padding: 6px 16px calc(env(safe-area-inset-bottom, 0px) + 28px) !important;
+}
+
+.chat-settings-intro {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin: 2px 0 16px !important;
+  padding: 14px 16px !important;
+  border: 0 !important;
+  border-radius: 20px !important;
+  background: #ffffff !important;
+  box-shadow: none !important;
+}
+
+.chat-settings-person {
+  border: 0 !important;
+  box-shadow: none !important;
+  background: #f1f3f6 !important;
+}
+
+.chat-settings-page .chat-settings-group {
+  display: flex !important;
+  flex-direction: column !important;
+  gap: 8px !important;
+  margin: 0 0 16px !important;
+  padding: 0 !important;
+  border: 0 !important;
+  border-radius: 0 !important;
+  background: transparent !important;
+  box-shadow: none !important;
+}
+
+.chat-settings-page .chat-settings-group .chat-setting-card,
+.chat-settings-page .chat-settings-group .history-action-row {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 12px !important;
+  width: 100%;
+  min-height: 58px !important;
+  margin: 0 !important;
+  padding: 13px 16px !important;
+  border: 0 !important;
+  border-bottom: 0 !important;
+  border-radius: 18px !important;
+  background: #ffffff !important;
+  box-shadow: none !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  transition: background 0.16s ease, transform 0.12s ease;
+}
+
+.chat-settings-page .chat-settings-group .chat-setting-card::before,
+.chat-settings-page .chat-settings-group .chat-setting-card::after {
+  display: none !important;
+}
+
+.chat-settings-page .chat-settings-group .chat-setting-card:active,
+.chat-settings-page .chat-settings-group .history-action-row:active {
+  background: #eceef2 !important;
+  transform: scale(0.992);
+}
+
+.chat-settings-page .chat-setting-icon,
+.chat-settings-page .history-action-icon {
+  width: 34px !important;
+  height: 34px !important;
+  border: 0 !important;
+  border-radius: 50% !important;
+  background: #f2f4f7 !important;
+  color: #5c626c !important;
+  box-shadow: none !important;
+}
+
+.chat-settings-page .chat-setting-icon svg,
+.chat-settings-page .history-action-icon svg {
+  width: 17px !important;
+  height: 17px !important;
+}
+
+.chat-settings-page .chat-setting-copy {
+  gap: 3px;
+}
+
+.chat-settings-page .chat-setting-copy strong {
+  font-size: 14px !important;
+  font-weight: 550 !important;
+  color: #1c1f24 !important;
+  line-height: 1.35;
+}
+
+.chat-settings-page .chat-setting-copy small {
+  font-size: 11.5px !important;
+  color: #848a94 !important;
+  line-height: 1.45;
+}
+
+.chat-settings-page .settings-row-action {
+  width: auto !important;
+  height: 30px !important;
+  margin-top: 0 !important;
+  padding: 0 12px !important;
+  border: 0 !important;
+  border-radius: 999px !important;
+  background: #f2f4f7 !important;
+  color: #4f555f !important;
+  font-size: 12px !important;
+  font-weight: 500 !important;
+  box-shadow: none !important;
+  flex: none;
+}
+
+.chat-settings-page .auto-status-interval {
+  width: fit-content;
+  margin-top: 6px;
+  padding: 5px 10px;
+  border: 0 !important;
+  border-radius: 10px !important;
+  background: #f2f4f7 !important;
+  color: #3d424a !important;
+  font-size: 12px;
+  box-shadow: none !important;
+}
+
+/* 我的页：无阴影无边框纯白卡片条目 */
+.chat-app .my-page {
+  padding: 4px 16px calc(var(--bottom-nav-height, 64px) + 28px) !important;
+}
+
+.chat-app .my-page .my-profile {
+  margin: 4px 0 16px !important;
+  padding: 20px 16px !important;
+  border: 0 !important;
+  border-radius: 22px !important;
+  background: #ffffff !important;
+  box-shadow: none !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  gap: 10px !important;
+}
+
+.chat-app .my-page .my-profile-avatar {
+  width: 66px !important;
+  height: 66px !important;
+  border: 0 !important;
+  box-shadow: none !important;
+  background: #f2f4f7 !important;
+}
+
+.chat-app .my-page .my-profile strong {
+  font-size: 16px !important;
+  font-weight: 600 !important;
+  color: #1c1f24 !important;
+}
+
+.chat-app .my-page .my-list,
+.my-sub-page .my-sub-list {
+  display: flex !important;
+  flex-direction: column !important;
+  gap: 8px !important;
+  margin: 0 0 16px !important;
+  padding: 0 !important;
+  border: 0 !important;
+  border-radius: 0 !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  overflow: visible !important;
+}
+
+.chat-app .my-page .my-row,
+.my-sub-page .my-sub-list .my-row {
+  min-height: 58px !important;
+  margin: 0 !important;
+  padding: 13px 16px !important;
+  gap: 12px !important;
+  border: 0 !important;
+  border-bottom: 0 !important;
+  border-radius: 18px !important;
+  background: #ffffff !important;
+  box-shadow: none !important;
+  transition: background 0.16s ease, transform 0.12s ease;
+}
+
+.chat-app .my-page .my-row:active,
+.my-sub-page .my-sub-list .my-row:active {
+  background: #eceef2 !important;
+  transform: scale(0.992);
+}
+
+.chat-app .my-page .my-row-icon,
+.my-sub-page .my-sub-list .preference-icon {
+  width: 34px !important;
+  height: 34px !important;
+  border: 0 !important;
+  border-radius: 50% !important;
+  background: #f2f4f7 !important;
+  color: #5c626c !important;
+  box-shadow: none !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+
+.chat-app .my-page .my-row-icon svg,
+.my-sub-page .my-sub-list .preference-icon svg {
+  width: 17px !important;
+  height: 17px !important;
+}
+
+.chat-app .my-page .my-row-copy strong,
+.my-sub-page .my-sub-list .preference-copy strong {
+  font-size: 14px !important;
+  font-weight: 550 !important;
+  color: #1c1f24 !important;
+  line-height: 1.35;
+}
+
+.chat-app .my-page .my-row-copy small,
+.my-sub-page .my-sub-list .preference-copy small {
+  font-size: 11.5px !important;
+  color: #848a94 !important;
+  line-height: 1.45;
+}
+
+.my-sub-page .moments-interval-control,
+.my-sub-page .preference-note,
+.my-sub-page .visitor-warning-inline {
+  margin: 0 !important;
+  padding: 14px 16px !important;
+  border: 0 !important;
+  border-radius: 18px !important;
+  background: #ffffff !important;
+  box-shadow: none !important;
+}
+
+@media (hover: hover) {
+  .chat-settings-page .chat-settings-group .chat-setting-card:hover,
+  .chat-settings-page .chat-settings-group .history-action-row:hover,
+  .chat-app .my-page .my-row:hover,
+  .my-sub-page .my-sub-list .my-row:hover {
+    background: #fafbfc !important;
+  }
+}
 </style>
