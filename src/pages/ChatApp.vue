@@ -8174,6 +8174,28 @@ function dismissFriendRequest(request) {
   flex: none;
   display: grid;
   place-items: center;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+.my-sub-page .my-sub-list .preference-icon.ic-violet {
+  background: #efeafd !important;
+  color: #6e50c6 !important;
+}
+.my-sub-page .my-sub-list .preference-icon.ic-teal {
+  background: #e5f5f5 !important;
+  color: #1f8287 !important;
+}
+.my-sub-page .my-sub-list .preference-icon.ic-sky {
+  background: #e8f3ff !important;
+  color: #2d76d2 !important;
+}
+.my-sub-page .my-sub-list .preference-icon.ic-rose {
+  background: #fdebf2 !important;
+  color: #cd4a78 !important;
+}
+.my-sub-page .my-sub-list .preference-icon.ic-amber {
+  background: #fef3df !important;
+  color: #c97816 !important;
 }
 .my-sub-page .my-sub-list .preference-icon svg {
   width: 19px !important;
@@ -8196,6 +8218,13 @@ function dismissFriendRequest(request) {
 .my-sub-page .moments-interval-custom,
 .my-sub-page .moments-interval-custom input {
   font-size: 14px !important;
+}
+.my-sub-page .visitor-warning-heading strong {
+  font-size: 14.5px !important;
+}
+.my-sub-page .visitor-warning-inline p,
+.my-sub-page .visitor-warning-actions button {
+  font-size: 13.5px !important;
 }
 
 /* 我的页 & 聊天设置页：调整为一般手机应用的标准舒适字号 */
