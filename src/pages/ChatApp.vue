@@ -208,7 +208,7 @@ const defaultChatPreset = {
     { id: 'character-state-card', name: '角色状态栏生成', enabled: true, content: '' },
     { id: 'api-moment-translation', name: 'API提示词：朋友圈翻译', enabled: true, content: 'Translate the provided Moments post or comment into natural, idiomatic Simplified Chinese. Preserve the speaker’s exact personality, relationship distance, mood, and register. Keep names, emoji, and punctuation. Output ONLY the translation with no quotes or commentary.' },
     { id: 'api-status-feeling', name: 'API提示词：状态栏心声补全', enabled: true, content: 'Write one brief, concrete first-person inner thought (8–30 chars) for the character’s live status card based on persona, prior state, recent chat, and the message just sent. Use the character’s habitual language; grounded, understated, no narration, no repeating the reply. Output raw JSON only: {"feeling":"..."}.' },
-    { id: 'api-chat-translation', name: 'API提示词：角色消息翻译', enabled: true, content: 'Translate the character’s message into natural, idiomatic Simplified Chinese matching the speaker’s exact personality, intimacy, humor, dryness, or bluntness. Do not flatten into generic tone or add explanations. Preserve names, emoji, punctuation, and line breaks. Output ONLY the translation; if already Chinese, return as-is.' },
+    { id: 'api-chat-translation', name: 'API提示词：角色消息翻译', enabled: true, content: 'Translate the character’s message into plain, natural, everyday spoken Simplified Chinese as a real person would type on WeChat. Match the speaker’s exact bluntness, dryness, warmth, or annoyance—never use TV-drama dubbing tone, literary embellishment, or cutesy over-translation. Preserve names, emoji, punctuation, and line breaks. Output ONLY the translation; if already Chinese, return as-is.' },
     { id: 'api-format-repair', name: 'API提示词：回复格式修复', enabled: true, content: 'Output ONLY one valid raw JSON object containing a non-empty "messages" array where every item has a non-empty string "text".' },
   ],
 }
@@ -832,6 +832,20 @@ function confirmHistoryAction() {
   showToast(action === 'clear' ? '聊天记录已清除，短期记忆设置已保留' : '聊天已重启，聊天记录和短期记忆均已清除')
 }
 
+const chatSettingsTab = ref('profile')
+const expandedChatSetting = ref('')
+const CHAT_SETTINGS_TABS = [
+  { id: 'profile', label: '资料' },
+  { id: 'memory', label: '记忆' },
+  { id: 'appearance', label: '外观' },
+  { id: 'interact', label: '互动' },
+]
+
+function switchChatSettingsTab(tabId) {
+  chatSettingsTab.value = tabId
+  expandedChatSetting.value = ''
+}
+
 function openChatSettings() {
   console.log('[DIAG] openChatSettings', { hasChat: !!activeChat.value, isGroup: activeChat.value ? isGroupId(activeChat.value.id) : null })
   if (!activeChat.value) return
@@ -839,6 +853,8 @@ function openChatSettings() {
     groupSettingsOpen.value = true
     return
   }
+  chatSettingsTab.value = 'profile'
+  expandedChatSetting.value = ''
   chatSettingsOpen.value = true
   setTimeout(() => {
     const el = document.querySelector('.chat-settings-page')
@@ -858,8 +874,9 @@ function setChatRemark(value) {
   if (!activeChat.value) return
   characterChatSettings.value[activeChat.value.id] = {
     ...characterChatSettings.value[activeChat.value.id],
-    remark: value,
+    remark: String(value ?? '').slice(0, 40),
   }
+  void saveValue('jyos_character_chat_settings', JSON.parse(JSON.stringify(characterChatSettings.value)))
 }
 
 // 每个聊天单独的背景图（相册 Base64 或图片 URL），空字符串表示无背景
@@ -1111,7 +1128,7 @@ function toggleCharDynamicBirthday(chatId = activeChat.value?.id) {
   }
   void saveValue('jyos_character_chat_settings', JSON.parse(JSON.stringify(characterChatSettings.value)))
   if (nextOn && !currentB) {
-    openDynamicBirthdayEditor('character')
+    toggleInlineChatSetting('character-dynamic-birthday', true)
   }
 }
 
@@ -1141,28 +1158,37 @@ function toggleUserDynamicBirthday(chatId = activeChat.value?.id) {
   }
   void saveValue('jyos_character_chat_settings', JSON.parse(JSON.stringify(characterChatSettings.value)))
   if (nextOn && !currentB) {
-    openDynamicBirthdayEditor('user')
+    toggleInlineChatSetting('user-dynamic-birthday', true)
   }
 }
 
 function openDynamicBirthdayEditor(target) {
+  toggleInlineChatSetting(target === 'character' ? 'character-dynamic-birthday' : 'user-dynamic-birthday')
+}
+
+function updateInlineBirthday(target, value) {
   const chatId = activeChat.value?.id
   if (!chatId) return
-  const s = characterChatSettings.value[chatId] || {}
+  const birthday = String(value || '').trim()
   if (target === 'character') {
-    dynamicBirthdayDraft.value = {
-      target: 'character',
-      enabled: s.dynamicBirthdayEnabled === true,
-      birthday: s.characterBirthday || activeChat.value?.birthday || '',
+    characterChatSettings.value[chatId] = {
+      ...characterChatSettings.value[chatId],
+      characterBirthday: birthday,
+      dynamicBirthdayEnabled: birthday ? true : isCharDynamicBirthdayOn(chatId),
     }
   } else {
-    dynamicBirthdayDraft.value = {
-      target: 'user',
-      enabled: s.userDynamicBirthdayEnabled === true,
-      birthday: s.userBirthday || userProfile.birthday || '',
+    characterChatSettings.value[chatId] = {
+      ...characterChatSettings.value[chatId],
+      userBirthday: birthday,
+      userDynamicBirthdayEnabled: birthday ? true : isUserDynamicBirthdayOn(chatId),
+    }
+    if (birthday) {
+      userProfile.birthday = birthday
+      const age = calcDynamicAge(birthday)
+      if (age != null) userProfile.age = String(age)
     }
   }
-  chatSettingEditor.value = target === 'character' ? 'character-dynamic-birthday' : 'user-dynamic-birthday'
+  void saveValue('jyos_character_chat_settings', JSON.parse(JSON.stringify(characterChatSettings.value)))
 }
 
 // ---------- 时区与地区设置 ----------
@@ -1193,7 +1219,7 @@ function chatTimezoneSummary(chatId = activeChat.value?.id) {
   return `${uName}(${diff.userOffsetLabel}) · ${cName}(${diff.charOffsetLabel}) · ${diff.relationUser}`
 }
 
-function openTimezoneEditor() {
+function syncTimezoneDraftFromChat() {
   const chatId = activeChat.value?.id
   if (!chatId) return
   const s = timezoneSettingsOf(chatId)
@@ -1206,7 +1232,25 @@ function openTimezoneEditor() {
     userSearchQuery: '',
     charSearchQuery: '',
   }
-  chatSettingEditor.value = 'timezone'
+}
+
+function persistTimezoneDraft() {
+  const chatId = activeChat.value?.id
+  if (!chatId) return
+  characterChatSettings.value[chatId] = {
+    ...characterChatSettings.value[chatId],
+    timezoneSettings: {
+      userRegion: String(timezoneDraft.value.userRegion || '').trim(),
+      userTimezone: String(timezoneDraft.value.userTimezone || '').trim(),
+      characterRegion: String(timezoneDraft.value.characterRegion || '').trim(),
+      characterTimezone: String(timezoneDraft.value.characterTimezone || '').trim(),
+    },
+  }
+  void saveValue('jyos_character_chat_settings', JSON.parse(JSON.stringify(characterChatSettings.value)))
+}
+
+function openTimezoneEditor() {
+  toggleInlineChatSetting('timezone')
 }
 
 function pickTimezone(role, item) {
@@ -1219,6 +1263,36 @@ function pickTimezone(role, item) {
     timezoneDraft.value.characterTimezone = item.timeZone
     timezoneDraft.value.charSearchQuery = ''
   }
+  persistTimezoneDraft()
+}
+
+function saveInlineCityMapping() {
+  const trim = (place) => ({
+    virtual: String(place?.virtual || '').trim().slice(0, 40),
+    real: String(place?.real || '').trim().slice(0, 40),
+  })
+  setChatAppearance('cityMapping', {
+    user: trim(cityDraft.value.user),
+    character: trim(cityDraft.value.character),
+  })
+}
+
+function toggleInlineChatSetting(type, forceOpen = false) {
+  if (!activeChat.value) return
+  if (!forceOpen && expandedChatSetting.value === type) {
+    expandedChatSetting.value = ''
+    return
+  }
+  if (type === 'timezone') {
+    syncTimezoneDraftFromChat()
+  } else if (type === 'city-mapping') {
+    const saved = characterChatSettings.value[activeChat.value.id]?.cityMapping || {}
+    cityDraft.value = {
+      user: { virtual: saved.user?.virtual || '', real: saved.user?.real || '' },
+      character: { virtual: saved.character?.virtual || '', real: saved.character?.real || '' },
+    }
+  }
+  expandedChatSetting.value = type
 }
 
 const currentTzDiff = computed(() => {
@@ -1239,7 +1313,7 @@ function timezonePromptBlock(chatId) {
 - Character location: ${charRegion} (${charTz}, local time: ${diff.charTime}, ${diff.charOffsetLabel})
 - User location: ${userRegion} (${userTz}, local time: ${diff.userTime}, ${diff.userOffsetLabel})
 - Difference: ${diff.diffSummary}
-Internalize this time difference quietly so you never mix up day and night. NEVER mechanically announce, report, or explain your local time or routine like a status log (e.g., never say "I literally just poured my morning coffee" or "it's 9am here" just to prove you know the timezone). Let the time gap show ONLY through genuine feeling, longing, playful teasing, or tenderness when the moment naturally invites it.
+Internalize this time difference quietly so you never mix up day and night. NEVER mechanically announce, report, or explain your local time or routine like a status log (e.g., never say "I literally just poured my morning coffee" or "it's 9am here" just to prove you know the timezone), and never turn it into a dramatic rom-com speech. Let the time gap show naturally and plainly only when relevant.
 </timezone_awareness>`
 }
 
@@ -1339,6 +1413,7 @@ function setShortTermMemoryRounds(value) {
     ...characterChatSettings.value[activeChat.value.id],
     shortTermMemoryRounds: Math.max(1, Math.min(500, Math.round(rounds))),
   }
+  void saveValue('jyos_character_chat_settings', JSON.parse(JSON.stringify(characterChatSettings.value)))
 }
 
 function imageMemoryLimit(chatId = activeChat.value?.id) {
@@ -1354,6 +1429,7 @@ function setImageMemoryLimit(value) {
     ...characterChatSettings.value[activeChat.value.id],
     imageMemoryLimit: Math.max(1, Math.min(50, Math.round(count))),
   }
+  void saveValue('jyos_character_chat_settings', JSON.parse(JSON.stringify(characterChatSettings.value)))
 }
 
 function imageQuality(chatId = activeChat.value?.id) {
@@ -1367,6 +1443,7 @@ function setImageQuality(value) {
     ...characterChatSettings.value[activeChat.value.id],
     imageQuality: value,
   }
+  void saveValue('jyos_character_chat_settings', JSON.parse(JSON.stringify(characterChatSettings.value)))
 }
 
 function selectedImageQuality(chatId = activeChat.value?.id) {
@@ -1810,11 +1887,11 @@ ${reactionCandidates.length ? `\nReactable recent user messages (0-indexed):\n${
 Output protocol: Return ONLY one valid raw JSON object—no Markdown fences, no extra text. Must contain "messages" array where each item has non-empty string "text". No fixed bubble limit—use as many natural bubbles as the moment calls for. Escape newlines inside strings; no trailing commas.
 </runtime_actions>`,
     ...(chatTranslationEnabled(chat.id) && isNonChineseReplyLanguage(character?.language) ? [`<translation_output_rule>
-Auto-translation is ON and this character speaks a non-Chinese language. EVERY item in "messages" MUST include both "text" (original language) and "translation" (natural, tone-accurate Simplified Chinese; no original text repeated, no notes, never empty).
+Auto-translation is ON and this character speaks a non-Chinese language. EVERY item in "messages" MUST include both "text" (original language) and "translation" (plain, natural everyday spoken Simplified Chinese as typed on WeChat—zero TV-drama dubbing or novel phrasing; no original text repeated, no notes, never empty).
 Sentence alignment: If "text" contains multiple sentences separated by "。", "translation" must have the exact same count of "。" aligning sentence by sentence.
 Examples:
-{"messages":[{"text":"Good morning","translation":"早上好"}]}
-{"messages":[{"text":"Hey。","translation":"嘿。"},{"text":"Are you free tonight","translation":"你今晚有空吗"}]}
+{"messages":[{"text":"Good morning","translation":"早"}]}
+{"messages":[{"text":"wait, are you actually sleeping?","translation":"等等，你真睡了？"}]}
 </translation_output_rule>`] : []),
     ...(needsPlan ? [PLAN_PROMPT] : []),
   ].join('\n\n')
@@ -4029,15 +4106,15 @@ function dismissFriendRequest(request) {
           <strong>{{ userProfile.name || '我' }}</strong>
         </div>
         <div class="my-list">
-          <button type="button" class="my-row" role="switch" :aria-checked="enterToSend" @click="enterToSend = !enterToSend"><span class="my-row-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="6" width="18" height="12" rx="2.5" /><path d="M7 10h.01M11 10h.01M15 10h.01M7 14h10" /></svg></span><span class="my-row-copy"><strong>回车键发送</strong><small>关闭时，回车用于换行</small></span><span class="my-switch" :class="{ on: enterToSend }"><i /></span></button>
-          <button type="button" class="my-row" role="switch" :aria-checked="replyImmediately" @click="replyImmediately = !replyImmediately"><span class="my-row-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12a8 8 0 1 0 2.4-5.7" /><path d="M4 4v4h4" /></svg></span><span class="my-row-copy"><strong>发送后联系人立刻回复</strong><small>关闭时，发送多条后可手动接收回复</small></span><span class="my-switch" :class="{ on: replyImmediately }"><i /></span></button>
-          <div class="my-row sound-setting-row" role="button" tabindex="0" @click="openSoundDialog('send')"><span class="my-row-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m22 2-11 11M22 2l-7 20-4-9-9-4 20-7Z" /></svg></span><span class="my-row-copy"><strong>发送音效</strong><small>{{ sendSoundFile || '默认：可爱短提示音 · 点击自定义' }}</small></span><span class="my-switch" :class="{ on: sendSoundEnabled }" role="switch" :aria-checked="sendSoundEnabled" aria-label="启用发送音效" @click.stop="sendSoundEnabled = !sendSoundEnabled"><i /></span><input ref="sendSoundInput" class="sound-file-input" type="file" accept="audio/*,video/mp4,video/webm" @click.stop @change="setSoundFile('send', $event.target.files?.[0]); $event.target.value = ''" /></div>
-          <div class="my-row sound-setting-row" role="button" tabindex="0" @click="openSoundDialog('receive')"><span class="my-row-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 8a6 6 0 0 0-12 0c0 7-2 9-2 9h16s-2-2-2-9M10 21h4" /></svg></span><span class="my-row-copy"><strong>通知音效</strong><small>{{ receiveSoundFile || '默认：消息提示音 · 点击自定义' }}</small></span><span class="my-switch" :class="{ on: receiveSoundEnabled }" role="switch" :aria-checked="receiveSoundEnabled" aria-label="启用通知音效" @click.stop="receiveSoundEnabled = !receiveSoundEnabled"><i /></span><input ref="receiveSoundInput" class="sound-file-input" type="file" accept="audio/*,video/mp4,video/webm" @click.stop @change="setSoundFile('receive', $event.target.files?.[0]); $event.target.value = ''" /></div>
+          <button type="button" class="my-row" role="switch" :aria-checked="enterToSend" @click="enterToSend = !enterToSend"><span class="my-row-icon ic-sky"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="6" width="18" height="12" rx="2.5" /><path d="M7 10h.01M11 10h.01M15 10h.01M7 14h10" /></svg></span><span class="my-row-copy"><strong>回车键发送</strong><small>关闭时，回车用于换行</small></span><span class="my-switch" :class="{ on: enterToSend }"><i /></span></button>
+          <button type="button" class="my-row" role="switch" :aria-checked="replyImmediately" @click="replyImmediately = !replyImmediately"><span class="my-row-icon ic-mint"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12a8 8 0 1 0 2.4-5.7" /><path d="M4 4v4h4" /></svg></span><span class="my-row-copy"><strong>发送后联系人立刻回复</strong><small>关闭时，发送多条后可手动接收回复</small></span><span class="my-switch" :class="{ on: replyImmediately }"><i /></span></button>
+          <div class="my-row sound-setting-row" role="button" tabindex="0" @click="openSoundDialog('send')"><span class="my-row-icon ic-amber"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m22 2-11 11M22 2l-7 20-4-9-9-4 20-7Z" /></svg></span><span class="my-row-copy"><strong>发送音效</strong><small>{{ sendSoundFile || '默认：可爱短提示音 · 点击自定义' }}</small></span><span class="my-switch" :class="{ on: sendSoundEnabled }" role="switch" :aria-checked="sendSoundEnabled" aria-label="启用发送音效" @click.stop="sendSoundEnabled = !sendSoundEnabled"><i /></span><input ref="sendSoundInput" class="sound-file-input" type="file" accept="audio/*,video/mp4,video/webm" @click.stop @change="setSoundFile('send', $event.target.files?.[0]); $event.target.value = ''" /></div>
+          <div class="my-row sound-setting-row" role="button" tabindex="0" @click="openSoundDialog('receive')"><span class="my-row-icon ic-rose"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 8a6 6 0 0 0-12 0c0 7-2 9-2 9h16s-2-2-2-9M10 21h4" /></svg></span><span class="my-row-copy"><strong>通知音效</strong><small>{{ receiveSoundFile || '默认：消息提示音 · 点击自定义' }}</small></span><span class="my-switch" :class="{ on: receiveSoundEnabled }" role="switch" :aria-checked="receiveSoundEnabled" aria-label="启用通知音效" @click.stop="receiveSoundEnabled = !receiveSoundEnabled"><i /></span><input ref="receiveSoundInput" class="sound-file-input" type="file" accept="audio/*,video/mp4,video/webm" @click.stop @change="setSoundFile('receive', $event.target.files?.[0]); $event.target.value = ''" /></div>
         </div>
         <div class="my-list">
-          <button type="button" class="my-row" @click="momentsSettingsOpen = true"><span class="my-row-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="6" width="18" height="14" rx="3" /><circle cx="12" cy="13" r="3.5" /><path d="M8.5 6 10 4h4l1.5 2" /></svg></span><span class="my-row-copy"><strong>朋友圈设置</strong><small>自动生成、评论间隔、虚构访客</small></span><span class="my-chevron" aria-hidden="true">›</span></button>
-          <button type="button" class="my-row" @click="openPersonaBinding"><span class="my-row-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4" /><path d="M4 21c0-4 3.6-6 8-6s8 2 8 6" /></svg></span><span class="my-row-copy"><strong>人设配置</strong><small>默认人设，角色可在聊天设置中单独绑定</small></span><span class="my-chevron" aria-hidden="true">›</span></button>
-          <button type="button" class="my-row" @click="openMemoryConfig"><span class="my-row-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5a2 2 0 0 1 2-2h13v16H6a2 2 0 0 0-2 2V5Z" /><path d="M4 19a2 2 0 0 1 2-2h13" /></svg></span><span class="my-row-copy"><strong>长期记忆</strong><small>查看与编辑记忆内容</small></span><span class="my-chevron" aria-hidden="true">›</span></button>
+          <button type="button" class="my-row" @click="momentsSettingsOpen = true"><span class="my-row-icon ic-violet"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="6" width="18" height="14" rx="3" /><circle cx="12" cy="13" r="3.5" /><path d="M8.5 6 10 4h4l1.5 2" /></svg></span><span class="my-row-copy"><strong>朋友圈设置</strong><small>自动生成、评论间隔、虚构访客</small></span><span class="my-chevron" aria-hidden="true">›</span></button>
+          <button type="button" class="my-row" @click="openPersonaBinding"><span class="my-row-icon ic-teal"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4" /><path d="M4 21c0-4 3.6-6 8-6s8 2 8 6" /></svg></span><span class="my-row-copy"><strong>人设配置</strong><small>默认人设，角色可在聊天设置中单独绑定</small></span><span class="my-chevron" aria-hidden="true">›</span></button>
+          <button type="button" class="my-row" @click="openMemoryConfig"><span class="my-row-icon ic-coral"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5a2 2 0 0 1 2-2h13v16H6a2 2 0 0 0-2 2V5Z" /><path d="M4 19a2 2 0 0 1 2-2h13" /></svg></span><span class="my-row-copy"><strong>长期记忆</strong><small>查看与编辑记忆内容</small></span><span class="my-chevron" aria-hidden="true">›</span></button>
         </div>
       </section>
     </main>
@@ -4154,127 +4231,440 @@ function dismissFriendRequest(request) {
         </header>
         <div class="chat-settings-scroll">
           <div class="chat-settings-intro"><div class="chat-settings-person"><img v-if="activeChat.avatarImage" :src="activeChat.avatarImage" alt=""/><span v-else>{{ (activeChat.name || '？').slice(0, 1) }}</span></div><div><h3>{{ chatDisplayName(activeChat) }}</h3></div></div>
-          <div class="chat-settings-group">
-          <section class="chat-setting-card persona-setting-card" role="button" tabindex="0" @click="openChatPersonaBinding" @keydown.enter="openChatPersonaBinding" @keydown.space.prevent="openChatPersonaBinding">
-            <span class="chat-setting-icon persona-setting-icon"><User :size="18" :stroke-width="1.8" /></span>
-            <div class="chat-setting-copy"><strong>用户人设</strong><small>{{ chatPersonaLabel() }}</small></div>
-          </section>
-          <section class="chat-setting-card background-setting-card" role="button" tabindex="0" @click="chatBackgroundDialogOpen = true" @keydown.enter="chatBackgroundDialogOpen = true" @keydown.space.prevent="chatBackgroundDialogOpen = true">
-            <span class="chat-setting-icon background-icon"><ImageUp :size="18" :stroke-width="1.8" /></span>
-            <div class="chat-setting-copy"><strong>聊天背景</strong><small>{{ chatBackground() ? '已设置，点击更换' : '未设置，可从相册或链接选择' }}</small></div>
-            <button v-if="chatBackground()" type="button" class="settings-row-action" @click.stop="resetChatBackground">恢复默认</button>
-          </section>
-          <section class="chat-setting-card remark-setting-card" role="button" tabindex="0" @click="openChatSettingEditor('remark')" @keydown.enter="openChatSettingEditor('remark')" @keydown.space.prevent="openChatSettingEditor('remark')">
-            <span class="chat-setting-icon remark-icon"><MessageSquareText :size="18" :stroke-width="1.8" /></span>
-            <div class="chat-setting-copy"><strong>聊天备注</strong><small>{{ chatRemark().trim() || activeChat.name }}</small></div>
-          </section>
-          <section v-if="!isGroupId(activeChat.id)" class="chat-setting-card dynamic-birthday-card" role="button" tabindex="0" @click="openDynamicBirthdayEditor('character')" @keydown.enter="openDynamicBirthdayEditor('character')" @keydown.space.prevent="openDynamicBirthdayEditor('character')">
-            <span class="chat-setting-icon birthday-icon"><CalendarHeart :size="18" :stroke-width="1.8" /></span>
-            <div class="chat-setting-copy"><strong>角色动态生日</strong><small>{{ charDynamicBirthdaySummary() }}</small></div>
-            <button type="button" class="toggle-switch" :class="{ on: isCharDynamicBirthdayOn() }" role="switch" :aria-checked="isCharDynamicBirthdayOn()" aria-label="角色动态生日开关" @click.stop="toggleCharDynamicBirthday()"><i /></button>
-          </section>
-          <section v-if="!isGroupId(activeChat.id)" class="chat-setting-card dynamic-birthday-card" role="button" tabindex="0" @click="openDynamicBirthdayEditor('user')" @keydown.enter="openDynamicBirthdayEditor('user')" @keydown.space.prevent="openDynamicBirthdayEditor('user')">
-            <span class="chat-setting-icon user-birthday-icon"><Cake :size="18" :stroke-width="1.8" /></span>
-            <div class="chat-setting-copy"><strong>我的动态生日</strong><small>{{ userDynamicBirthdaySummary() }}</small></div>
-            <button type="button" class="toggle-switch" :class="{ on: isUserDynamicBirthdayOn() }" role="switch" :aria-checked="isUserDynamicBirthdayOn()" aria-label="我的动态生日开关" @click.stop="toggleUserDynamicBirthday()"><i /></button>
-          </section>
-          <section v-if="!isGroupId(activeChat.id)" class="chat-setting-card timezone-setting-card" role="button" tabindex="0" @click="openTimezoneEditor" @keydown.enter="openTimezoneEditor" @keydown.space.prevent="openTimezoneEditor">
-            <span class="chat-setting-icon timezone-icon"><Globe :size="18" :stroke-width="1.8" /></span>
-            <div class="chat-setting-copy"><strong>地区与时区</strong><small>{{ chatTimezoneSummary() }}</small></div>
-            <span class="my-chevron" aria-hidden="true">›</span>
-          </section>
-          <section class="chat-setting-card memory-setting-card" role="button" tabindex="0" @click="openChatSettingEditor('memory')" @keydown.enter="openChatSettingEditor('memory')" @keydown.space.prevent="openChatSettingEditor('memory')">
-            <span class="chat-setting-icon memory-icon"><Brain :size="18" :stroke-width="1.8" /></span>
-            <div class="chat-setting-copy"><strong>角色短期记忆</strong><small>最近 {{ shortTermMemoryRounds() }} 轮对话</small></div>
-          </section>
-          <section class="chat-setting-card image-setting-card" role="button" tabindex="0" @click="openChatSettingEditor('images')" @keydown.enter="openChatSettingEditor('images')" @keydown.space.prevent="openChatSettingEditor('images')">
-            <span class="chat-setting-icon image-icon"><Images :size="18" :stroke-width="1.8" /></span>
-            <div class="chat-setting-copy"><strong>图片消息记忆</strong><small>最近 {{ imageMemoryLimit() }} 张</small></div>
-          </section>
-          <section class="chat-setting-card image-quality-setting-card" role="button" tabindex="0" @click="openChatSettingEditor('quality')" @keydown.enter="openChatSettingEditor('quality')" @keydown.space.prevent="openChatSettingEditor('quality')">
-            <span class="chat-setting-icon image-quality-icon"><SlidersHorizontal :size="18" :stroke-width="1.8" /></span>
-            <div class="chat-setting-copy"><strong>图片传输画质</strong><small>{{ selectedImageQuality()?.label }} · {{ selectedImageQuality()?.tokens }} tokens/张</small></div>
-          </section>
-          <section class="chat-setting-card lorebook-setting-card" role="button" tabindex="0" @click="lorebookPickerOpen = true" @keydown.enter="lorebookPickerOpen = true" @keydown.space.prevent="lorebookPickerOpen = true">
-            <span class="chat-setting-icon lorebook-icon"><BookOpen :size="18" :stroke-width="1.8" /></span>
-            <div class="chat-setting-copy"><strong>世界书</strong><small>{{ lorebookSummary() }}</small></div>
-          </section>
-          <section class="chat-setting-card model-flavor-setting-card" role="button" tabindex="0" @click="modelFlavorDialogOpen = true" @keydown.enter="modelFlavorDialogOpen = true" @keydown.space.prevent="modelFlavorDialogOpen = true">
-            <span class="chat-setting-icon flavor-icon"><Cookie :size="18" :stroke-width="1.8" /></span>
-            <div class="chat-setting-copy"><strong>模型口味</strong><small>{{ activeModelFlavor().id === 'none' ? '默认（原味无特调）' : `${activeModelFlavor().name} · ${activeModelFlavor().tag}` }}</small></div>
-            <span v-if="activeModelFlavor().id !== 'none'" class="flavor-badge-pill">{{ activeModelFlavor().name }}</span>
-          </section>
+          <nav class="chat-settings-tabs" role="tablist" aria-label="聊天设置分类">
+            <button
+              v-for="tab in CHAT_SETTINGS_TABS"
+              :key="tab.id"
+              type="button"
+              role="tab"
+              class="chat-settings-tab"
+              :class="{ active: chatSettingsTab === tab.id }"
+              :aria-selected="chatSettingsTab === tab.id"
+              @click="switchChatSettingsTab(tab.id)"
+            >
+              {{ tab.label }}
+            </button>
+          </nav>
+
+          <!-- 分类一：资料与设定 -->
+          <div v-if="chatSettingsTab === 'profile'" class="chat-settings-group">
+            <section class="chat-setting-card persona-setting-card" role="button" tabindex="0" @click="openChatPersonaBinding" @keydown.enter="openChatPersonaBinding" @keydown.space.prevent="openChatPersonaBinding">
+              <span class="chat-setting-icon ic-indigo"><User :size="19" :stroke-width="1.9" /></span>
+              <div class="chat-setting-copy"><strong>用户人设</strong><small>{{ chatPersonaLabel() }}</small></div>
+              <span class="my-chevron" aria-hidden="true">›</span>
+            </section>
+
+            <section class="chat-setting-card remark-setting-card" role="button" tabindex="0" @click="toggleInlineChatSetting('remark')" @keydown.enter="toggleInlineChatSetting('remark')" @keydown.space.prevent="toggleInlineChatSetting('remark')">
+              <span class="chat-setting-icon ic-sky"><MessageSquareText :size="19" :stroke-width="1.9" /></span>
+              <div class="chat-setting-copy"><strong>聊天备注</strong><small>{{ chatRemark().trim() || activeChat.name }}</small></div>
+              <span class="inline-expand-arrow" :class="{ open: expandedChatSetting === 'remark' }" aria-hidden="true">›</span>
+            </section>
+            <div v-if="expandedChatSetting === 'remark'" class="chat-inline-panel">
+              <div class="inline-input-row">
+                <input
+                  type="text"
+                  maxlength="40"
+                  :value="chatRemark()"
+                  :placeholder="`输入备注名（默认：${activeChat.name}）`"
+                  class="inline-text-input"
+                  @input="setChatRemark($event.target.value)"
+                />
+                <button v-if="chatRemark()" type="button" class="inline-clear-btn" @click="setChatRemark('')">重置</button>
+              </div>
+              <small class="inline-panel-hint">修改后实时生效，最多 40 字。</small>
+            </div>
+
+            <template v-if="!isGroupId(activeChat.id)">
+              <section class="chat-setting-card dynamic-birthday-card" role="button" tabindex="0" @click="toggleInlineChatSetting('character-dynamic-birthday')" @keydown.enter="toggleInlineChatSetting('character-dynamic-birthday')" @keydown.space.prevent="toggleInlineChatSetting('character-dynamic-birthday')">
+                <span class="chat-setting-icon ic-rose"><CalendarHeart :size="19" :stroke-width="1.9" /></span>
+                <div class="chat-setting-copy"><strong>角色动态生日</strong><small>{{ charDynamicBirthdaySummary() }}</small></div>
+                <button type="button" class="toggle-switch" :class="{ on: isCharDynamicBirthdayOn() }" role="switch" :aria-checked="isCharDynamicBirthdayOn()" aria-label="角色动态生日开关" @click.stop="toggleCharDynamicBirthday()"><i /></button>
+              </section>
+              <div v-if="expandedChatSetting === 'character-dynamic-birthday'" class="chat-inline-panel">
+                <label class="inline-field-block">
+                  <span>角色出生日期</span>
+                  <input
+                    type="date"
+                    class="inline-date-input"
+                    :value="charBirthdayValue()"
+                    @input="updateInlineBirthday('character', $event.target.value)"
+                  />
+                </label>
+                <div v-if="charBirthdayValue()" class="inline-age-card">
+                  <span>当前真实年龄：<strong>{{ calcDynamicAge(charBirthdayValue()) ?? '—' }} 岁</strong></span>
+                  <span v-if="isBirthdayToday(charBirthdayValue())" class="birthday-tag">🎂 今天生日！</span>
+                </div>
+                <small class="inline-panel-hint">按现实年份（{{ new Date().getFullYear() }}年）自动成长推算，选择即生效。</small>
+              </div>
+
+              <section class="chat-setting-card dynamic-birthday-card" role="button" tabindex="0" @click="toggleInlineChatSetting('user-dynamic-birthday')" @keydown.enter="toggleInlineChatSetting('user-dynamic-birthday')" @keydown.space.prevent="toggleInlineChatSetting('user-dynamic-birthday')">
+                <span class="chat-setting-icon ic-peach"><Cake :size="19" :stroke-width="1.9" /></span>
+                <div class="chat-setting-copy"><strong>我的动态生日</strong><small>{{ userDynamicBirthdaySummary() }}</small></div>
+                <button type="button" class="toggle-switch" :class="{ on: isUserDynamicBirthdayOn() }" role="switch" :aria-checked="isUserDynamicBirthdayOn()" aria-label="我的动态生日开关" @click.stop="toggleUserDynamicBirthday()"><i /></button>
+              </section>
+              <div v-if="expandedChatSetting === 'user-dynamic-birthday'" class="chat-inline-panel">
+                <label class="inline-field-block">
+                  <span>我的出生日期</span>
+                  <input
+                    type="date"
+                    class="inline-date-input"
+                    :value="userBirthdayValue()"
+                    @input="updateInlineBirthday('user', $event.target.value)"
+                  />
+                </label>
+                <div v-if="userBirthdayValue()" class="inline-age-card">
+                  <span>当前真实年龄：<strong>{{ calcDynamicAge(userBirthdayValue()) ?? '—' }} 岁</strong></span>
+                  <span v-if="isBirthdayToday(userBirthdayValue())" class="birthday-tag">🎂 今天生日！</span>
+                </div>
+                <small class="inline-panel-hint">按现实年份（{{ new Date().getFullYear() }}年）自动成长推算，选择即生效。</small>
+              </div>
+
+              <section class="chat-setting-card timezone-setting-card" role="button" tabindex="0" @click="toggleInlineChatSetting('timezone')" @keydown.enter="toggleInlineChatSetting('timezone')" @keydown.space.prevent="toggleInlineChatSetting('timezone')">
+                <span class="chat-setting-icon ic-teal"><Globe :size="19" :stroke-width="1.9" /></span>
+                <div class="chat-setting-copy"><strong>地区与时区</strong><small>{{ chatTimezoneSummary() }}</small></div>
+                <span class="inline-expand-arrow" :class="{ open: expandedChatSetting === 'timezone' }" aria-hidden="true">›</span>
+              </section>
+              <div v-if="expandedChatSetting === 'timezone'" class="chat-inline-panel inline-timezone-panel">
+                <div v-if="currentTzDiff" class="timezone-diff-banner">
+                  <div class="diff-header">
+                    <span class="diff-badge">🕒 时差对比</span>
+                    <strong class="diff-title">{{ currentTzDiff.diffSummary }}</strong>
+                  </div>
+                  <div class="diff-times-grid">
+                    <div class="diff-time-col">
+                      <span class="diff-time-who">我 ({{ timezoneDraft.userRegion || '所在地' }})</span>
+                      <strong class="diff-time-val">{{ currentTzDiff.userTime }}</strong>
+                      <small class="diff-time-offset">{{ currentTzDiff.userOffsetLabel }}</small>
+                    </div>
+                    <div class="diff-divider">⇄</div>
+                    <div class="diff-time-col">
+                      <span class="diff-time-who">角色 ({{ timezoneDraft.characterRegion || '所在地' }})</span>
+                      <strong class="diff-time-val">{{ currentTzDiff.charTime }}</strong>
+                      <small class="diff-time-offset">{{ currentTzDiff.charOffsetLabel }}</small>
+                    </div>
+                  </div>
+                </div>
+
+                <fieldset class="timezone-fieldset">
+                  <legend>我（用户）所在地区</legend>
+                  <div class="tz-current-badge">
+                    <span>当前：<strong>{{ timezoneDraft.userRegion || '未设置' }}</strong> ({{ timezoneDraft.userTimezone || '未选择' }})</span>
+                  </div>
+                  <div class="tz-search-box">
+                    <input
+                      v-model="timezoneDraft.userSearchQuery"
+                      type="text"
+                      placeholder="搜索城市/国家（如：北京、伦敦、纽约）"
+                      class="tz-search-input"
+                    />
+                  </div>
+                  <div v-if="timezoneDraft.userSearchQuery.trim()" class="tz-dropdown-list">
+                    <button
+                      v-for="item in searchRegions(timezoneDraft.userSearchQuery)"
+                      :key="item.name + item.timeZone"
+                      type="button"
+                      class="tz-dropdown-item"
+                      @click="pickTimezone('user', item)"
+                    >
+                      <span>{{ item.flag }} {{ item.country }} · <strong>{{ item.name }}</strong> ({{ item.en }})</span>
+                      <small>{{ item.timeZone }} · {{ item.offsetLabel }}</small>
+                    </button>
+                  </div>
+                  <div class="tz-quick-chips">
+                    <span class="chips-label">常用：</span>
+                    <button
+                      v-for="chip in USER_QUICK_REGIONS"
+                      :key="chip.name"
+                      type="button"
+                      class="tz-quick-chip"
+                      :class="{ on: timezoneDraft.userRegion === chip.name }"
+                      @click="pickTimezone('user', chip)"
+                    >
+                      {{ chip.name }}
+                    </button>
+                  </div>
+                </fieldset>
+
+                <fieldset class="timezone-fieldset">
+                  <legend>角色所在地区</legend>
+                  <div class="tz-current-badge">
+                    <span>当前：<strong>{{ timezoneDraft.characterRegion || '未设置' }}</strong> ({{ timezoneDraft.characterTimezone || '未选择' }})</span>
+                  </div>
+                  <div class="tz-search-box">
+                    <input
+                      v-model="timezoneDraft.charSearchQuery"
+                      type="text"
+                      placeholder="搜索城市/国家（如：东京、巴黎、洛杉矶）"
+                      class="tz-search-input"
+                    />
+                  </div>
+                  <div v-if="timezoneDraft.charSearchQuery.trim()" class="tz-dropdown-list">
+                    <button
+                      v-for="item in searchRegions(timezoneDraft.charSearchQuery)"
+                      :key="item.name + item.timeZone"
+                      type="button"
+                      class="tz-dropdown-item"
+                      @click="pickTimezone('character', item)"
+                    >
+                      <span>{{ item.flag }} {{ item.country }} · <strong>{{ item.name }}</strong> ({{ item.en }})</span>
+                      <small>{{ item.timeZone }} · {{ item.offsetLabel }}</small>
+                    </button>
+                  </div>
+                  <div class="tz-quick-chips">
+                    <span class="chips-label">常用：</span>
+                    <button
+                      v-for="chip in CHARACTER_QUICK_REGIONS"
+                      :key="chip.name"
+                      type="button"
+                      class="tz-quick-chip"
+                      :class="{ on: timezoneDraft.characterRegion === chip.name }"
+                      @click="pickTimezone('character', chip)"
+                    >
+                      {{ chip.name }}
+                    </button>
+                  </div>
+                </fieldset>
+                <small class="inline-panel-hint">选择地区后自动保存，双方当地时间与时差会实时同步给角色。</small>
+              </div>
+            </template>
+
+            <section class="chat-setting-card" role="button" tabindex="0" @click="toggleInlineChatSetting('city-mapping')" @keydown.enter="toggleInlineChatSetting('city-mapping')" @keydown.space.prevent="toggleInlineChatSetting('city-mapping')">
+              <span class="chat-setting-icon ic-sage"><Building2 :size="19" :stroke-width="1.9" /></span>
+              <div class="chat-setting-copy"><strong>虚拟城市与真实城市</strong><small>{{ chatAppearance('cityMapping') && (chatAppearance('cityMapping').user?.virtual || chatAppearance('cityMapping').user?.real || chatAppearance('cityMapping').character?.virtual || chatAppearance('cityMapping').character?.real) ? '已设置' : '未设置' }}</small></div>
+              <span class="inline-expand-arrow" :class="{ open: expandedChatSetting === 'city-mapping' }" aria-hidden="true">›</span>
+            </section>
+            <div v-if="expandedChatSetting === 'city-mapping'" class="chat-inline-panel">
+              <div class="inline-city-grid">
+                <div class="inline-city-group">
+                  <span class="inline-city-title">我（用户）</span>
+                  <input v-model="cityDraft.user.virtual" type="text" maxlength="40" placeholder="虚拟城市（如：云栖镇）" class="inline-text-input" @input="saveInlineCityMapping" />
+                  <input v-model="cityDraft.user.real" type="text" maxlength="40" placeholder="真实城市（如：杭州）" class="inline-text-input" @input="saveInlineCityMapping" />
+                </div>
+                <div class="inline-city-group">
+                  <span class="inline-city-title">角色</span>
+                  <input v-model="cityDraft.character.virtual" type="text" maxlength="40" placeholder="虚拟城市（如：青石渡）" class="inline-text-input" @input="saveInlineCityMapping" />
+                  <input v-model="cityDraft.character.real" type="text" maxlength="40" placeholder="真实城市（如：成都）" class="inline-text-input" @input="saveInlineCityMapping" />
+                </div>
+              </div>
+              <small class="inline-panel-hint">可只填真实城市；两项都填时，虚拟城市会参照对应真实城市的气候与地理风貌。输入即自动保存。</small>
+            </div>
           </div>
-          <div class="chat-settings-group chat-appearance-group">
-          <section class="chat-setting-card" role="button" tabindex="0" @click="openChatAvatarPicker('me')" @keydown.enter="openChatAvatarPicker('me')" @keydown.space.prevent="openChatAvatarPicker('me')">
-            <span class="chat-setting-icon"><UserRound :size="18" :stroke-width="1.8" /></span>
-            <div class="chat-setting-copy"><strong>我的头像</strong><small>{{ chatAppearance('myAvatar') ? '已设置，点击更换' : '未设置，跟随人设头像' }}</small></div>
-          </section>
-          <section v-if="!isGroupId(activeChat.id)" class="chat-setting-card" role="button" tabindex="0" @click="openChatAvatarPicker('them')" @keydown.enter="openChatAvatarPicker('them')" @keydown.space.prevent="openChatAvatarPicker('them')">
-            <span class="chat-setting-icon"><Users :size="18" :stroke-width="1.8" /></span>
-            <div class="chat-setting-copy"><strong>对方头像</strong><small>{{ chatAppearance('theirAvatar') ? '已设置，点击更换' : '未设置，使用角色头像' }}</small></div>
-          </section>
-          <section class="chat-setting-card" role="button" tabindex="0" @click="openChatSettingEditor('avatar-shape')" @keydown.enter="openChatSettingEditor('avatar-shape')" @keydown.space.prevent="openChatSettingEditor('avatar-shape')">
-            <span class="chat-setting-icon"><Shapes :size="18" :stroke-width="1.8" /></span>
-            <div class="chat-setting-copy"><strong>头像形状</strong><small>{{ chatAppearance('avatarShape') === 'rounded' ? '圆角方形' : '圆形' }}</small></div>
-          </section>
-          <section class="chat-setting-card" role="button" tabindex="0" @click="openChatSettingEditor('bubble-style')" @keydown.enter="openChatSettingEditor('bubble-style')" @keydown.space.prevent="openChatSettingEditor('bubble-style')">
-            <span class="chat-setting-icon"><MessageCircle :size="18" :stroke-width="1.8" /></span>
-            <div class="chat-setting-copy"><strong>气泡样式</strong><small>{{ chatAppearance('bubbleStyle') === 'rounded' ? '圆角' : '默认' }}</small></div>
-          </section>
-          <section class="chat-setting-card" role="button" tabindex="0" @click="openChatSettingEditor('bubble-color')" @keydown.enter="openChatSettingEditor('bubble-color')" @keydown.space.prevent="openChatSettingEditor('bubble-color')">
-            <span class="chat-setting-icon"><Palette :size="18" :stroke-width="1.8" /></span>
-            <div class="chat-setting-copy"><strong>气泡颜色</strong><small>{{ chatChoiceConfig['bubble-color'].options.find((option) => option.id === (chatAppearance('bubbleColor') || 'default'))?.label }}</small></div>
-          </section>
-          <section class="chat-setting-card" role="button" tabindex="0" @click="openChatSettingEditor('human-like-reply')" @keydown.enter="openChatSettingEditor('human-like-reply')" @keydown.space.prevent="openChatSettingEditor('human-like-reply')">
-            <span class="chat-setting-icon"><MessageSquareText :size="18" :stroke-width="1.8" /></span>
-            <div class="chat-setting-copy"><strong>真人连发</strong><small>{{ chatAppearance('humanLikeReply') === 'on' ? '开启' : '关闭' }}，回复像真人连续发消息</small></div>
-          </section>
-          <section class="chat-setting-card" role="button" tabindex="0" @click="openChatSettingEditor('long-distance')" @keydown.enter="openChatSettingEditor('long-distance')" @keydown.space.prevent="openChatSettingEditor('long-distance')">
-            <span class="chat-setting-icon"><MapPin :size="18" :stroke-width="1.8" /></span>
-            <div class="chat-setting-copy"><strong>线上异地</strong><small>{{ chatAppearance('longDistance') === 'on' ? '开启' : '关闭' }}，角色不主动约见或寄送东西</small></div>
-          </section>
-          <section class="chat-setting-card" role="button" tabindex="0" @click="openChatSettingEditor('city-mapping')" @keydown.enter="openChatSettingEditor('city-mapping')" @keydown.space.prevent="openChatSettingEditor('city-mapping')">
-            <span class="chat-setting-icon"><Building2 :size="18" :stroke-width="1.8" /></span>
-            <div class="chat-setting-copy"><strong>虚拟城市与真实城市</strong><small>{{ chatAppearance('cityMapping') && (chatAppearance('cityMapping').user?.virtual || chatAppearance('cityMapping').user?.real || chatAppearance('cityMapping').character?.virtual || chatAppearance('cityMapping').character?.real) ? '已设置' : '未设置' }}</small></div>
-          </section>
+
+          <!-- 分类二：记忆与模型 -->
+          <div v-else-if="chatSettingsTab === 'memory'" class="chat-settings-group">
+            <section class="chat-setting-card memory-setting-card">
+              <span class="chat-setting-icon ic-violet"><Brain :size="19" :stroke-width="1.9" /></span>
+              <div class="chat-setting-copy"><strong>角色短期记忆</strong><small>最近 {{ shortTermMemoryRounds() }} 轮对话（1–500）</small></div>
+              <div class="inline-stepper">
+                <button type="button" aria-label="减少记忆轮数" @click="setShortTermMemoryRounds(shortTermMemoryRounds() - 5)">−</button>
+                <input
+                  type="number"
+                  min="1"
+                  max="500"
+                  :value="shortTermMemoryRounds()"
+                  aria-label="角色短期记忆轮数"
+                  @change="setShortTermMemoryRounds($event.target.value)"
+                />
+                <button type="button" aria-label="增加记忆轮数" @click="setShortTermMemoryRounds(shortTermMemoryRounds() + 5)">+</button>
+              </div>
+            </section>
+
+            <section class="chat-setting-card image-setting-card">
+              <span class="chat-setting-icon ic-cyan"><Images :size="19" :stroke-width="1.9" /></span>
+              <div class="chat-setting-copy"><strong>图片消息记忆</strong><small>最近 {{ imageMemoryLimit() }} 张（1–50）</small></div>
+              <div class="inline-stepper">
+                <button type="button" aria-label="减少图片记忆张数" @click="setImageMemoryLimit(imageMemoryLimit() - 1)">−</button>
+                <input
+                  type="number"
+                  min="1"
+                  max="50"
+                  :value="imageMemoryLimit()"
+                  aria-label="图片消息记忆张数"
+                  @change="setImageMemoryLimit($event.target.value)"
+                />
+                <button type="button" aria-label="增加图片记忆张数" @click="setImageMemoryLimit(imageMemoryLimit() + 1)">+</button>
+              </div>
+            </section>
+
+            <section class="chat-setting-card image-quality-setting-card has-inline-below">
+              <span class="chat-setting-icon ic-amber"><SlidersHorizontal :size="19" :stroke-width="1.9" /></span>
+              <div class="chat-setting-copy"><strong>图片传输画质</strong><small>{{ selectedImageQuality()?.label }} · {{ selectedImageQuality()?.tokens }} tokens/张</small></div>
+            </section>
+            <div class="inline-pill-strip" role="radiogroup" aria-label="图片传输画质">
+              <button
+                v-for="option in imageQualityOptions"
+                :key="option.id"
+                type="button"
+                role="radio"
+                class="inline-choice-pill"
+                :class="{ active: imageQuality() === option.id }"
+                :aria-checked="imageQuality() === option.id"
+                @click="setImageQuality(option.id)"
+              >
+                <strong>{{ option.label }}</strong>
+                <small>{{ option.tokens }}t</small>
+              </button>
+            </div>
+
+            <section class="chat-setting-card lorebook-setting-card" role="button" tabindex="0" @click="toggleInlineChatSetting('lorebook')" @keydown.enter="toggleInlineChatSetting('lorebook')" @keydown.space.prevent="toggleInlineChatSetting('lorebook')">
+              <span class="chat-setting-icon ic-mint"><BookOpen :size="19" :stroke-width="1.9" /></span>
+              <div class="chat-setting-copy"><strong>世界书</strong><small>{{ lorebookSummary() }}</small></div>
+              <span class="inline-expand-arrow" :class="{ open: expandedChatSetting === 'lorebook' }" aria-hidden="true">›</span>
+            </section>
+            <div v-if="expandedChatSetting === 'lorebook'" class="chat-inline-panel">
+              <div class="inline-lorebook-list">
+                <label v-for="book in lorebook.books.filter((b) => b.name !== '默认世界书')" :key="book.id" class="inline-lorebook-row">
+                  <span>{{ book.name }}</span>
+                  <input type="checkbox" :checked="activeChat && lorebookIdsOf(activeChat.id).includes(book.id)" @change="toggleLorebookBinding(book.id)" />
+                </label>
+                <label v-for="folder in lorebook.folders" :key="folder.id" class="inline-lorebook-row">
+                  <span>文件夹 · {{ folder.name }}</span>
+                  <input type="checkbox" :checked="activeChat && lorebookFolderIdsOf(activeChat.id).includes(folder.id)" @change="toggleLorebookFolderBinding(folder.id)" />
+                </label>
+                <p v-if="!lorebook.books.filter((b) => b.name !== '默认世界书').length && !lorebook.folders.length" class="inline-panel-hint">还没有世界书或文件夹，请先在「世界书」应用里新建。</p>
+              </div>
+            </div>
+
+            <section class="chat-setting-card model-flavor-setting-card" role="button" tabindex="0" @click="toggleInlineChatSetting('model-flavor')" @keydown.enter="toggleInlineChatSetting('model-flavor')" @keydown.space.prevent="toggleInlineChatSetting('model-flavor')">
+              <span class="chat-setting-icon ic-coral"><Cookie :size="19" :stroke-width="1.9" /></span>
+              <div class="chat-setting-copy"><strong>模型口味</strong><small>{{ activeModelFlavor().id === 'none' ? '默认（原味无特调）' : `${activeModelFlavor().name} · ${activeModelFlavor().tag}` }}</small></div>
+              <span v-if="activeModelFlavor().id !== 'none'" class="flavor-badge-pill">{{ activeModelFlavor().name }}</span>
+              <span class="inline-expand-arrow" :class="{ open: expandedChatSetting === 'model-flavor' }" aria-hidden="true">›</span>
+            </section>
+            <div v-if="expandedChatSetting === 'model-flavor'" class="chat-inline-panel">
+              <div class="inline-flavor-list">
+                <button
+                  v-for="flavor in MODEL_FLAVORS"
+                  :key="flavor.id"
+                  type="button"
+                  class="model-flavor-item"
+                  :class="{ active: activeModelFlavor().id === flavor.id, disabled: flavor.disabled }"
+                  :disabled="flavor.disabled"
+                  @click="!flavor.disabled && selectModelFlavor(flavor.id)"
+                >
+                  <div class="flavor-item-main">
+                    <div class="flavor-item-title-row">
+                      <strong class="flavor-name">{{ flavor.name }}</strong>
+                      <span class="flavor-tag">{{ flavor.tag }}</span>
+                    </div>
+                    <p class="flavor-desc">{{ flavor.desc }}</p>
+                  </div>
+                  <div class="flavor-check-icon">
+                    <Check v-if="activeModelFlavor().id === flavor.id" :size="16" :stroke-width="2.2" />
+                  </div>
+                </button>
+              </div>
+            </div>
           </div>
-          <div class="chat-settings-group reply-display-group">
-          <section class="chat-setting-card">
-            <span class="chat-setting-icon status-icon"><Activity :size="18" :stroke-width="1.8" /></span>
-            <div class="chat-setting-copy"><strong>回复时附带角色状态</strong><small>展开角色回复，查看亲近感、安心感、情绪能量与心动感。</small></div>
-            <button type="button" class="toggle-switch" :class="{ on: statusBarEnabled() }" role="switch" :aria-checked="statusBarEnabled()" aria-label="回复时附带角色状态" @click="setStatusBarEnabled(!statusBarEnabled())"><i /></button>
-          </section>
-          <section class="chat-setting-card">
-            <span class="chat-setting-icon translation-icon"><Languages :size="18" :stroke-width="1.8" /></span>
-            <div class="chat-setting-copy"><strong>自动翻译角色消息</strong><small>将外语消息翻译为普通话，并显示在聊天气泡下方。</small></div>
-            <button type="button" class="toggle-switch" :class="{ on: chatTranslationEnabled() }" role="switch" :aria-checked="chatTranslationEnabled()" aria-label="自动翻译角色消息" @click="setChatTranslationEnabled(!chatTranslationEnabled())"><i /></button>
-          </section>
-          <section class="chat-setting-card">
-            <span class="chat-setting-icon plan-icon"><NotebookPen :size="18" :stroke-width="1.8" /></span>
-            <div class="chat-setting-copy"><strong>回复前先在内部规划</strong><small>模型先写一小段不展示的规划再回复，可能更有内容，但会增加耗时与 token。</small></div>
-            <button type="button" class="toggle-switch" :class="{ on: planEnabled() }" role="switch" :aria-checked="planEnabled()" aria-label="回复前先在内部规划" @click="setPlanEnabled(!planEnabled())"><i /></button>
-          </section>
-          <section class="chat-setting-card">
-            <span class="chat-setting-icon plan-icon"><CalendarClock :size="18" :stroke-width="1.8" /></span>
-            <div class="chat-setting-copy"><strong>自动更新角色状态</strong><small>按间隔让角色更新一条简短状态（10 字内），显示在对话标题下方。</small><select class="auto-status-interval" :value="autoStatusIntervalMinutes()" :disabled="!autoStatusEnabled()" aria-label="状态更新间隔" @change="setAutoStatusIntervalMinutes($event.target.value)"><option :value="30">每 30 分钟</option><option :value="60">每 1 小时</option><option :value="180">每 3 小时</option><option :value="360">每 6 小时</option></select></div>
-            <button type="button" class="toggle-switch" :class="{ on: autoStatusEnabled() }" role="switch" :aria-checked="autoStatusEnabled()" aria-label="自动更新角色状态" @click="setAutoStatusEnabled(!autoStatusEnabled())"><i /></button>
-          </section>
+
+          <!-- 分类三：外观装扮 -->
+          <div v-else-if="chatSettingsTab === 'appearance'" class="chat-settings-group chat-appearance-group">
+            <section class="chat-setting-card background-setting-card" role="button" tabindex="0" @click="chatBackgroundDialogOpen = true" @keydown.enter="chatBackgroundDialogOpen = true" @keydown.space.prevent="chatBackgroundDialogOpen = true">
+              <span class="chat-setting-icon ic-sky"><ImageUp :size="19" :stroke-width="1.9" /></span>
+              <div class="chat-setting-copy"><strong>聊天背景</strong><small>{{ chatBackground() ? '已设置，点击更换' : '未设置，可从相册或链接选择' }}</small></div>
+              <button v-if="chatBackground()" type="button" class="inline-clear-btn" @click.stop="resetChatBackground">恢复默认</button>
+              <span v-else class="my-chevron" aria-hidden="true">›</span>
+            </section>
+
+            <section class="chat-setting-card" role="button" tabindex="0" @click="openChatAvatarPicker('me')" @keydown.enter="openChatAvatarPicker('me')" @keydown.space.prevent="openChatAvatarPicker('me')">
+              <span class="chat-setting-icon ic-indigo"><UserRound :size="19" :stroke-width="1.9" /></span>
+              <div class="chat-setting-copy"><strong>我的头像</strong><small>{{ chatAppearance('myAvatar') ? '已设置，点击更换' : '未设置，跟随人设头像' }}</small></div>
+              <span class="my-chevron" aria-hidden="true">›</span>
+            </section>
+
+            <section v-if="!isGroupId(activeChat.id)" class="chat-setting-card" role="button" tabindex="0" @click="openChatAvatarPicker('them')" @keydown.enter="openChatAvatarPicker('them')" @keydown.space.prevent="openChatAvatarPicker('them')">
+              <span class="chat-setting-icon ic-plum"><Users :size="19" :stroke-width="1.9" /></span>
+              <div class="chat-setting-copy"><strong>对方头像</strong><small>{{ chatAppearance('theirAvatar') ? '已设置，点击更换' : '未设置，使用角色头像' }}</small></div>
+              <span class="my-chevron" aria-hidden="true">›</span>
+            </section>
+
+            <section class="chat-setting-card">
+              <span class="chat-setting-icon ic-teal"><Shapes :size="19" :stroke-width="1.9" /></span>
+              <div class="chat-setting-copy"><strong>头像形状</strong><small>{{ chatAppearance('avatarShape') === 'rounded' ? '圆角方形' : '圆形' }}</small></div>
+              <div class="inline-mini-segment" role="radiogroup" aria-label="头像形状">
+                <button type="button" role="radio" :class="{ active: (chatAppearance('avatarShape') || 'circle') === 'circle' }" :aria-checked="(chatAppearance('avatarShape') || 'circle') === 'circle'" @click="setChatAppearance('avatarShape', 'circle')">圆形</button>
+                <button type="button" role="radio" :class="{ active: chatAppearance('avatarShape') === 'rounded' }" :aria-checked="chatAppearance('avatarShape') === 'rounded'" @click="setChatAppearance('avatarShape', 'rounded')">圆角方</button>
+              </div>
+            </section>
+
+            <section class="chat-setting-card">
+              <span class="chat-setting-icon ic-mint"><MessageCircle :size="19" :stroke-width="1.9" /></span>
+              <div class="chat-setting-copy"><strong>气泡样式</strong><small>{{ chatAppearance('bubbleStyle') === 'rounded' ? '圆角' : '默认' }}</small></div>
+              <div class="inline-mini-segment" role="radiogroup" aria-label="气泡样式">
+                <button type="button" role="radio" :class="{ active: (chatAppearance('bubbleStyle') || 'default') === 'default' }" :aria-checked="(chatAppearance('bubbleStyle') || 'default') === 'default'" @click="setChatAppearance('bubbleStyle', 'default')">默认</button>
+                <button type="button" role="radio" :class="{ active: chatAppearance('bubbleStyle') === 'rounded' }" :aria-checked="chatAppearance('bubbleStyle') === 'rounded'" @click="setChatAppearance('bubbleStyle', 'rounded')">圆角</button>
+              </div>
+            </section>
+
+            <section class="chat-setting-card has-inline-below">
+              <span class="chat-setting-icon ic-rose"><Palette :size="19" :stroke-width="1.9" /></span>
+              <div class="chat-setting-copy"><strong>气泡颜色</strong><small>{{ chatChoiceConfig['bubble-color'].options.find((option) => option.id === (chatAppearance('bubbleColor') || 'default'))?.label }}</small></div>
+            </section>
+            <div class="inline-color-strip" role="radiogroup" aria-label="气泡颜色">
+              <button
+                v-for="option in chatChoiceConfig['bubble-color'].options"
+                :key="option.id"
+                type="button"
+                role="radio"
+                class="inline-color-option"
+                :class="{ active: (chatAppearance('bubbleColor') || 'default') === option.id }"
+                :aria-checked="(chatAppearance('bubbleColor') || 'default') === option.id"
+                @click="setChatAppearance('bubbleColor', option.id)"
+              >
+                <span class="inline-color-dot" :style="{ background: myBubblePresets[option.id]?.bg || '#0099ff' }" />
+                <small>{{ option.label }}</small>
+              </button>
+            </div>
           </div>
-          <div class="chat-settings-group chat-settings-history-group">
-          <section class="chat-setting-card history-setting-card">
-            <span class="chat-setting-icon history-icon"><Trash2 :size="18" :stroke-width="1.8" /></span>
-            <div class="chat-setting-copy"><strong>管理聊天记录</strong><small>清除聊天记录，或重启并清空这段聊天的短期记忆。</small></div>
-          </section>
-          <button type="button" class="chat-setting-card history-action-row history-clear-row" @click="openHistoryAction('clear')">
-            <span class="history-action-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 7h16M10 11v6m4-6v6M6 7l1 14h10l1-14M9 7V4h6v3"/></svg></span><span>清除聊天记录</span>
-          </button>
-          <button type="button" class="chat-setting-card history-action-row history-delete-friend-row" @click="friendDeleteConfirmOpen = true" :disabled="!isFriend(activeChat.id)">
-            <span class="history-action-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="10" cy="8" r="4"/><path d="M3 20a7 7 0 0 1 11-5.7M17 11l5 5m0-5-5 5"/></svg></span><span>删除好友</span>
-          </button>
-          <button type="button" class="chat-setting-card history-action-row history-restart-row" @click="openHistoryAction('restart')">
-            <span class="history-action-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M20 7v5h-5M4.9 9A7.5 7.5 0 0 1 18 6l2 6M4 17v-5h5m10.1 3A7.5 7.5 0 0 1 6 18l-2-6"/></svg></span><span>重启这段聊天</span>
-          </button>
+
+          <!-- 分类四：互动与记录管理 -->
+          <div v-else class="chat-settings-group reply-display-group">
+            <section class="chat-setting-card">
+              <span class="chat-setting-icon ic-amber"><MessageSquareText :size="19" :stroke-width="1.9" /></span>
+              <div class="chat-setting-copy"><strong>真人连发</strong><small>{{ chatAppearance('humanLikeReply') === 'on' ? '开启' : '关闭' }}，回复像真人连续发消息</small></div>
+              <button type="button" class="toggle-switch" :class="{ on: chatAppearance('humanLikeReply') === 'on' }" role="switch" :aria-checked="chatAppearance('humanLikeReply') === 'on'" aria-label="真人连发" @click="setChatAppearance('humanLikeReply', chatAppearance('humanLikeReply') === 'on' ? 'off' : 'on')"><i /></button>
+            </section>
+
+            <section class="chat-setting-card">
+              <span class="chat-setting-icon ic-peach"><MapPin :size="19" :stroke-width="1.9" /></span>
+              <div class="chat-setting-copy"><strong>线上异地</strong><small>{{ chatAppearance('longDistance') === 'on' ? '开启' : '关闭' }}，角色不主动约见或寄送东西</small></div>
+              <button type="button" class="toggle-switch" :class="{ on: chatAppearance('longDistance') === 'on' }" role="switch" :aria-checked="chatAppearance('longDistance') === 'on'" aria-label="线上异地" @click="setChatAppearance('longDistance', chatAppearance('longDistance') === 'on' ? 'off' : 'on')"><i /></button>
+            </section>
+
+            <section class="chat-setting-card">
+              <span class="chat-setting-icon ic-rose"><Activity :size="19" :stroke-width="1.9" /></span>
+              <div class="chat-setting-copy"><strong>回复时附带角色状态</strong><small>展开角色回复，查看亲近感、安心感、情绪能量与心动感。</small></div>
+              <button type="button" class="toggle-switch" :class="{ on: statusBarEnabled() }" role="switch" :aria-checked="statusBarEnabled()" aria-label="回复时附带角色状态" @click="setStatusBarEnabled(!statusBarEnabled())"><i /></button>
+            </section>
+
+            <section class="chat-setting-card">
+              <span class="chat-setting-icon ic-sky"><Languages :size="19" :stroke-width="1.9" /></span>
+              <div class="chat-setting-copy"><strong>自动翻译角色消息</strong><small>将外语消息翻译为普通话，并显示在聊天气泡下方。</small></div>
+              <button type="button" class="toggle-switch" :class="{ on: chatTranslationEnabled() }" role="switch" :aria-checked="chatTranslationEnabled()" aria-label="自动翻译角色消息" @click="setChatTranslationEnabled(!chatTranslationEnabled())"><i /></button>
+            </section>
+
+            <section class="chat-setting-card">
+              <span class="chat-setting-icon ic-violet"><NotebookPen :size="19" :stroke-width="1.9" /></span>
+              <div class="chat-setting-copy"><strong>回复前先在内部规划</strong><small>模型先写一小段不展示的规划再回复，可能更有内容，但会增加耗时与 token。</small></div>
+              <button type="button" class="toggle-switch" :class="{ on: planEnabled() }" role="switch" :aria-checked="planEnabled()" aria-label="回复前先在内部规划" @click="setPlanEnabled(!planEnabled())"><i /></button>
+            </section>
+
+            <section class="chat-setting-card">
+              <span class="chat-setting-icon ic-teal"><CalendarClock :size="19" :stroke-width="1.9" /></span>
+              <div class="chat-setting-copy"><strong>自动更新角色状态</strong><small>按间隔让角色更新一条简短状态（10 字内），显示在对话标题下方。</small><select class="auto-status-interval" :value="autoStatusIntervalMinutes()" :disabled="!autoStatusEnabled()" aria-label="状态更新间隔" @change="setAutoStatusIntervalMinutes($event.target.value)"><option :value="30">每 30 分钟</option><option :value="60">每 1 小时</option><option :value="180">每 3 小时</option><option :value="360">每 6 小时</option></select></div>
+              <button type="button" class="toggle-switch" :class="{ on: autoStatusEnabled() }" role="switch" :aria-checked="autoStatusEnabled()" aria-label="自动更新角色状态" @click="setAutoStatusEnabled(!autoStatusEnabled())"><i /></button>
+            </section>
+
+            <div class="chat-settings-section-divider">聊天记录管理</div>
+            <button type="button" class="chat-setting-card history-action-row history-clear-row" @click="openHistoryAction('clear')">
+              <span class="history-action-icon ic-gold" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 7h16M10 11v6m4-6v6M6 7l1 14h10l1-14M9 7V4h6v3"/></svg></span><span>清除聊天记录</span>
+            </button>
+            <button type="button" class="chat-setting-card history-action-row history-delete-friend-row" @click="friendDeleteConfirmOpen = true" :disabled="!isFriend(activeChat.id)">
+              <span class="history-action-icon ic-crimson" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="10" cy="8" r="4"/><path d="M3 20a7 7 0 0 1 11-5.7M17 11l5 5m0-5-5 5"/></svg></span><span>删除好友</span>
+            </button>
+            <button type="button" class="chat-setting-card history-action-row history-restart-row" @click="openHistoryAction('restart')">
+              <span class="history-action-icon ic-coral" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M20 7v5h-5M4.9 9A7.5 7.5 0 0 1 18 6l2 6M4 17v-5h5m10.1 3A7.5 7.5 0 0 1 6 18l-2-6"/></svg></span><span>重启这段聊天</span>
+            </button>
           </div>
           <p class="chat-settings-footnote">偏好仅应用于当前聊天 · 清除与重启前会再次确认</p>
         </div>
@@ -7420,263 +7810,354 @@ function dismissFriendRequest(request) {
   transform: scale(0.99);
 }
 
-/* 聊天设置 & 我的页：美观的无阴影无边框纯白圆角卡片样式 */
-.chat-settings-page,
-.chat-settings-header,
-.chat-app:has(.my-page),
-.chat-app:has(.my-page) > .chat-content,
-.chat-app .my-page,
-.my-sub-overlay,
-.my-sub-page,
-.my-sub-header {
-  background: #f4f5f7 !important;
-  --bottom-nav-surface: #f4f5f7;
+/* 我的页 & 聊天设置页：放大图标 + 多彩柔和底色 */
+.chat-app .my-page .my-row {
+  min-height: 54px;
+  padding: 9px 2px;
+  gap: 12px;
 }
-
-.chat-settings-scroll {
-  padding: 6px 16px calc(env(safe-area-inset-bottom, 0px) + 28px) !important;
-}
-
-.chat-settings-intro {
-  display: flex;
-  align-items: center;
-  gap: 14px;
-  margin: 2px 0 16px !important;
-  padding: 14px 16px !important;
-  border: 0 !important;
-  border-radius: 20px !important;
-  background: #ffffff !important;
-  box-shadow: none !important;
-}
-
-.chat-settings-person {
-  border: 0 !important;
-  box-shadow: none !important;
-  background: #f1f3f6 !important;
-}
-
-.chat-settings-page .chat-settings-group {
-  display: flex !important;
-  flex-direction: column !important;
-  gap: 8px !important;
-  margin: 0 0 16px !important;
-  padding: 0 !important;
-  border: 0 !important;
-  border-radius: 0 !important;
-  background: transparent !important;
-  box-shadow: none !important;
-}
-
-.chat-settings-page .chat-settings-group .chat-setting-card,
-.chat-settings-page .chat-settings-group .history-action-row {
-  position: relative;
-  display: flex;
-  align-items: center;
-  gap: 12px !important;
-  width: 100%;
-  min-height: 58px !important;
-  margin: 0 !important;
-  padding: 13px 16px !important;
-  border: 0 !important;
-  border-bottom: 0 !important;
-  border-radius: 18px !important;
-  background: #ffffff !important;
-  box-shadow: none !important;
-  backdrop-filter: none !important;
-  -webkit-backdrop-filter: none !important;
-  transition: background 0.16s ease, transform 0.12s ease;
-}
-
-.chat-settings-page .chat-settings-group .chat-setting-card::before,
-.chat-settings-page .chat-settings-group .chat-setting-card::after {
-  display: none !important;
-}
-
-.chat-settings-page .chat-settings-group .chat-setting-card:active,
-.chat-settings-page .chat-settings-group .history-action-row:active {
-  background: #eceef2 !important;
-  transform: scale(0.992);
-}
-
+.chat-app .my-page .my-row-icon,
 .chat-settings-page .chat-setting-icon,
 .chat-settings-page .history-action-icon {
-  width: 34px !important;
-  height: 34px !important;
-  border: 0 !important;
+  width: 38px !important;
+  height: 38px !important;
   border-radius: 50% !important;
-  background: #f2f4f7 !important;
-  color: #5c626c !important;
-  box-shadow: none !important;
+  flex: none;
+  display: grid;
+  place-items: center;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
 }
-
+.chat-app .my-page .my-row-icon svg,
 .chat-settings-page .chat-setting-icon svg,
 .chat-settings-page .history-action-icon svg {
-  width: 17px !important;
-  height: 17px !important;
+  width: 19px !important;
+  height: 19px !important;
+}
+.ic-sky { background: #e8f3ff !important; color: #2d76d2 !important; }
+.ic-mint { background: #e5f6ef !important; color: #238b65 !important; }
+.ic-amber { background: #fef3df !important; color: #c97816 !important; }
+.ic-rose { background: #fdebf2 !important; color: #cd4a78 !important; }
+.ic-violet { background: #efeafd !important; color: #6e50c6 !important; }
+.ic-coral { background: #feeee9 !important; color: #d55941 !important; }
+.ic-teal { background: #e5f5f5 !important; color: #1f8287 !important; }
+.ic-indigo { background: #ebeefe !important; color: #4a5ed0 !important; }
+.ic-peach { background: #fff0e5 !important; color: #d2682b !important; }
+.ic-sage { background: #edf5e7 !important; color: #4f8634 !important; }
+.ic-plum { background: #f7eaf6 !important; color: #a1479c !important; }
+.ic-cyan { background: #e5f4fa !important; color: #1e7fa6 !important; }
+.ic-crimson { background: #fceaea !important; color: #ce4343 !important; }
+.ic-gold { background: #fdf6df !important; color: #b48215 !important; }
+
+/* 聊天设置页：圆角胶囊分类切换栏 */
+.chat-settings-tabs {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 4px;
+  padding: 4px;
+  margin: 4px 0 14px;
+  border-radius: 999px;
+  background: #eff1f4;
+  box-sizing: border-box;
+}
+.chat-settings-tab {
+  min-height: 36px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: #6b7078;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background 0.18s ease, color 0.18s ease, box-shadow 0.18s ease;
+}
+.chat-settings-tab.active {
+  background: #ffffff;
+  color: #1d2024;
+  font-weight: 600;
+  box-shadow: 0 2px 8px rgba(24, 32, 48, 0.08);
 }
 
-.chat-settings-page .chat-setting-copy {
-  gap: 3px;
-}
-
-.chat-settings-page .chat-setting-copy strong {
-  font-size: 14px !important;
-  font-weight: 550 !important;
-  color: #1c1f24 !important;
-  line-height: 1.35;
-}
-
-.chat-settings-page .chat-setting-copy small {
-  font-size: 11.5px !important;
-  color: #848a94 !important;
-  line-height: 1.45;
-}
-
-.chat-settings-page .settings-row-action {
-  width: auto !important;
-  height: 30px !important;
-  margin-top: 0 !important;
-  padding: 0 12px !important;
-  border: 0 !important;
-  border-radius: 999px !important;
-  background: #f2f4f7 !important;
-  color: #4f555f !important;
-  font-size: 12px !important;
-  font-weight: 500 !important;
-  box-shadow: none !important;
+/* 聊天设置页：当页直接编辑组件 */
+.inline-expand-arrow {
   flex: none;
+  color: #b4bac3;
+  font-size: 18px;
+  line-height: 1;
+  transition: transform 0.18s ease;
 }
-
-.chat-settings-page .auto-status-interval {
-  width: fit-content;
-  margin-top: 6px;
-  padding: 5px 10px;
-  border: 0 !important;
-  border-radius: 10px !important;
-  background: #f2f4f7 !important;
-  color: #3d424a !important;
+.inline-expand-arrow.open {
+  transform: rotate(90deg);
+  color: #5d6269;
+}
+.chat-settings-group .chat-setting-card.has-inline-below {
+  padding-bottom: 6px;
+}
+.chat-inline-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 10px 4px 14px 50px;
+  box-sizing: border-box;
+}
+.chat-inline-panel.inline-timezone-panel {
+  padding: 8px 2px 14px;
+}
+.inline-input-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.inline-text-input,
+.inline-date-input {
+  flex: 1;
+  min-width: 0;
+  height: 38px;
+  padding: 0 12px;
+  box-sizing: border-box;
+  border: 0;
+  border-radius: 12px;
+  background: #f1f2f5;
+  color: #1d2024;
+  font: inherit;
+  font-size: 13px;
+  outline: none;
+}
+.inline-text-input:focus,
+.inline-date-input:focus {
+  background: #eaecef;
+}
+.inline-clear-btn {
+  flex: none;
+  height: 32px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 999px;
+  background: #f1f2f5;
+  color: #5d6269;
+  font: inherit;
   font-size: 12px;
-  box-shadow: none !important;
+  font-weight: 500;
+  cursor: pointer;
 }
-
-/* 我的页：无阴影无边框纯白卡片条目 */
-.chat-app .my-page {
-  padding: 4px 16px calc(var(--bottom-nav-height, 64px) + 28px) !important;
+.inline-field-block {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
 }
-
-.chat-app .my-page .my-profile {
-  margin: 4px 0 16px !important;
-  padding: 20px 16px !important;
-  border: 0 !important;
-  border-radius: 22px !important;
-  background: #ffffff !important;
-  box-shadow: none !important;
-  backdrop-filter: none !important;
-  -webkit-backdrop-filter: none !important;
-  gap: 10px !important;
+.inline-field-block > span {
+  font-size: 12px;
+  color: #6b7078;
 }
-
-.chat-app .my-page .my-profile-avatar {
-  width: 66px !important;
-  height: 66px !important;
-  border: 0 !important;
-  box-shadow: none !important;
-  background: #f2f4f7 !important;
+.inline-age-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 9px 12px;
+  border-radius: 12px;
+  background: #f4f5f8;
+  font-size: 12.5px;
+  color: #4a5058;
 }
-
-.chat-app .my-page .my-profile strong {
-  font-size: 16px !important;
-  font-weight: 600 !important;
-  color: #1c1f24 !important;
-}
-
-.chat-app .my-page .my-list,
-.my-sub-page .my-sub-list {
-  display: flex !important;
-  flex-direction: column !important;
-  gap: 8px !important;
-  margin: 0 0 16px !important;
-  padding: 0 !important;
-  border: 0 !important;
-  border-radius: 0 !important;
-  background: transparent !important;
-  box-shadow: none !important;
-  backdrop-filter: none !important;
-  -webkit-backdrop-filter: none !important;
-  overflow: visible !important;
-}
-
-.chat-app .my-page .my-row,
-.my-sub-page .my-sub-list .my-row {
-  min-height: 58px !important;
-  margin: 0 !important;
-  padding: 13px 16px !important;
-  gap: 12px !important;
-  border: 0 !important;
-  border-bottom: 0 !important;
-  border-radius: 18px !important;
-  background: #ffffff !important;
-  box-shadow: none !important;
-  transition: background 0.16s ease, transform 0.12s ease;
-}
-
-.chat-app .my-page .my-row:active,
-.my-sub-page .my-sub-list .my-row:active {
-  background: #eceef2 !important;
-  transform: scale(0.992);
-}
-
-.chat-app .my-page .my-row-icon,
-.my-sub-page .my-sub-list .preference-icon {
-  width: 34px !important;
-  height: 34px !important;
-  border: 0 !important;
-  border-radius: 50% !important;
-  background: #f2f4f7 !important;
-  color: #5c626c !important;
-  box-shadow: none !important;
-  backdrop-filter: none !important;
-  -webkit-backdrop-filter: none !important;
-}
-
-.chat-app .my-page .my-row-icon svg,
-.my-sub-page .my-sub-list .preference-icon svg {
-  width: 17px !important;
-  height: 17px !important;
-}
-
-.chat-app .my-page .my-row-copy strong,
-.my-sub-page .my-sub-list .preference-copy strong {
-  font-size: 14px !important;
-  font-weight: 550 !important;
-  color: #1c1f24 !important;
-  line-height: 1.35;
-}
-
-.chat-app .my-page .my-row-copy small,
-.my-sub-page .my-sub-list .preference-copy small {
-  font-size: 11.5px !important;
-  color: #848a94 !important;
+.inline-panel-hint {
+  margin: 0;
+  font-size: 11px;
   line-height: 1.45;
+  color: #8a8e94;
+}
+.inline-city-grid {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.inline-city-group {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.inline-city-title {
+  font-size: 12px;
+  font-weight: 600;
+  color: #5d6269;
 }
 
-.my-sub-page .moments-interval-control,
-.my-sub-page .preference-note,
-.my-sub-page .visitor-warning-inline {
-  margin: 0 !important;
-  padding: 14px 16px !important;
-  border: 0 !important;
-  border-radius: 18px !important;
-  background: #ffffff !important;
-  box-shadow: none !important;
+/* 内联步进器（短期记忆 / 图片记忆） */
+.inline-stepper {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px;
+  border-radius: 999px;
+  background: #f1f2f5;
+}
+.inline-stepper button {
+  width: 28px;
+  height: 28px;
+  border: 0;
+  border-radius: 50%;
+  background: #ffffff;
+  color: #1d2024;
+  font-size: 15px;
+  line-height: 1;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.06);
+}
+.inline-stepper input {
+  width: 40px;
+  height: 28px;
+  border: 0;
+  background: transparent;
+  color: #1d2024;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  text-align: center;
+  outline: none;
+  -moz-appearance: textfield;
+}
+.inline-stepper input::-webkit-outer-spin-button,
+.inline-stepper input::-webkit-inner-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
 }
 
-@media (hover: hover) {
-  .chat-settings-page .chat-settings-group .chat-setting-card:hover,
-  .chat-settings-page .chat-settings-group .history-action-row:hover,
-  .chat-app .my-page .my-row:hover,
-  .my-sub-page .my-sub-list .my-row:hover {
-    background: #fafbfc !important;
-  }
+/* 内联画质胶囊选择条 */
+.inline-pill-strip {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px;
+  padding: 2px 0 10px 50px;
+}
+.inline-choice-pill {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  min-height: 44px;
+  padding: 6px 4px;
+  border: 0;
+  border-radius: 12px;
+  background: #f1f2f5;
+  color: #5d6269;
+  font: inherit;
+  cursor: pointer;
+  transition: background 0.16s ease, color 0.16s ease;
+}
+.inline-choice-pill strong {
+  font-size: 12px;
+  font-weight: 600;
+}
+.inline-choice-pill small {
+  font-size: 10px;
+  opacity: 0.75;
+}
+.inline-choice-pill.active {
+  background: #1d2024;
+  color: #ffffff;
+}
+
+/* 内联二选一胶囊（头像形状 / 气泡样式） */
+.inline-mini-segment {
+  flex: none;
+  display: inline-flex;
+  padding: 3px;
+  border-radius: 999px;
+  background: #f1f2f5;
+  gap: 2px;
+}
+.inline-mini-segment button {
+  min-height: 28px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: #6b7078;
+  font: inherit;
+  font-size: 11.5px;
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background 0.16s ease, color 0.16s ease;
+}
+.inline-mini-segment button.active {
+  background: #ffffff;
+  color: #1d2024;
+  font-weight: 600;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.08);
+}
+
+/* 内联气泡颜色选择条 */
+.inline-color-strip {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  padding: 4px 0 12px 50px;
+}
+.inline-color-option {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 36px;
+  padding: 6px 10px;
+  border: 0;
+  border-radius: 999px;
+  background: #f1f2f5;
+  color: #4a5058;
+  font: inherit;
+  font-size: 11.5px;
+  cursor: pointer;
+  transition: background 0.16s ease, box-shadow 0.16s ease;
+}
+.inline-color-option.active {
+  background: #ffffff;
+  color: #1d2024;
+  font-weight: 600;
+  box-shadow: 0 0 0 1.5px #1d2024;
+}
+.inline-color-dot {
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  flex: none;
+  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.1);
+}
+
+/* 内联世界书与模型口味列表 */
+.inline-lorebook-list,
+.inline-flavor-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.inline-lorebook-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 40px;
+  padding: 0 12px;
+  border-radius: 12px;
+  background: #f3f4f7;
+  font-size: 13px;
+  color: #1d2024;
+  cursor: pointer;
+}
+.inline-lorebook-row input {
+  width: 17px;
+  height: 17px;
+  accent-color: #1d2024;
+}
+.chat-settings-section-divider {
+  margin: 14px 2px 4px;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: #8a8e94;
 }
 </style>
