@@ -1235,11 +1235,12 @@ function timezonePromptBlock(chatId) {
   const charRegion = s.characterRegion || '所在地'
   const diff = calcTimezoneDiff(userTz, charTz)
   if (!diff) return ''
-  return `【地区时区与时差感知】
-- 角色所在地：${charRegion}（时区：${charTz}，当地时间：${diff.charTime}，${diff.charOffsetLabel}）
-- 用户所在地：${userRegion}（时区：${userTz}，当地时间：${diff.userTime}，${diff.userOffsetLabel}）
-- 双方时差：${diff.diffSummary}
-【时差认知要求】角色必须清楚知道自己与用户身处不同时区，知晓对方此刻的具体当地时间与生活作息（例如角色这边是深夜而用户那边是下午，或反之）。在交流、问候、提起作息或日常安排时，自然且真实地体现出时差感知，严禁混淆双方所在的本地时间。`
+  return `<timezone_awareness>
+- Character location: ${charRegion} (${charTz}, local time: ${diff.charTime}, ${diff.charOffsetLabel})
+- User location: ${userRegion} (${userTz}, local time: ${diff.userTime}, ${diff.userOffsetLabel})
+- Difference: ${diff.diffSummary}
+Internalize this time difference quietly so you never mix up day and night. NEVER mechanically announce, report, or explain your local time or routine like a status log (e.g., never say "I literally just poured my morning coffee" or "it's 9am here" just to prove you know the timezone). Let the time gap show ONLY through genuine feeling, longing, playful teasing, or tenderness when the moment naturally invites it.
+</timezone_awareness>`
 }
 
 function openChatSettingEditor(type) {
