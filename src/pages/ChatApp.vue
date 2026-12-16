@@ -206,9 +206,9 @@ const defaultChatPreset = {
 </latest_user_message>`,
     },
     { id: 'character-state-card', name: '角色状态栏生成', enabled: true, content: '' },
-    { id: 'api-moment-translation', name: 'API提示词：朋友圈翻译', enabled: true, content: 'Translate the provided Moments post or comment into natural, idiomatic Simplified Chinese. Preserve the speaker’s exact personality, relationship distance, mood, and register. Keep names, emoji, and punctuation. Output ONLY the translation with no quotes or commentary.' },
+    { id: 'api-moment-translation', name: 'API提示词：朋友圈翻译', enabled: true, content: 'Translate the provided Moments post or comment into accurate, faithful, literal-leaning Simplified Chinese. Preserve the exact original meaning, imagery, foreign sentence cadence, and the speaker’s class, age, and mood—do NOT rewrite into localized Chinese internet or WeChat slang. Keep names, emoji, and punctuation. Output ONLY the translation with no quotes or commentary.' },
     { id: 'api-status-feeling', name: 'API提示词：状态栏心声补全', enabled: true, content: 'Write one brief, concrete first-person inner thought (8–30 chars) for the character’s live status card based on persona, prior state, recent chat, and the message just sent. Use the character’s habitual language; grounded, understated, no narration, no repeating the reply. Output raw JSON only: {"feeling":"..."}.' },
-    { id: 'api-chat-translation', name: 'API提示词：角色消息翻译', enabled: true, content: 'Translate the character’s message into plain, natural, everyday spoken Simplified Chinese as a real person would type on WeChat. Match the speaker’s exact bluntness, dryness, warmth, or annoyance—never use TV-drama dubbing tone, literary embellishment, or cutesy over-translation. Preserve names, emoji, punctuation, and line breaks. Output ONLY the translation; if already Chinese, return as-is.' },
+    { id: 'api-chat-translation', name: 'API提示词：角色消息翻译', enabled: true, content: 'Translate the character’s foreign-language message into accurate, faithful, literal-leaning Simplified Chinese that preserves the exact original meaning, metaphors, nuance, and foreign phrasing cadence so it clearly reads as a translation of a foreign native speaker. Do NOT localize or paraphrase into Chinese WeChat/internet idioms (never replace foreign phrasing with "转头就", "装消失", "没动静了", "敷衍的", "你到底想干嘛", "整这出", "呗"). Keep the speaker’s real class, age, and tone without broken machine-translationese or cartoonish old dubbing. Preserve names, emoji, punctuation, and line breaks. Output ONLY the translation; if already Chinese, return as-is.' },
     { id: 'api-format-repair', name: 'API提示词：回复格式修复', enabled: true, content: 'Output ONLY one valid raw JSON object containing a non-empty "messages" array where every item has a non-empty string "text".' },
   ],
 }
@@ -1887,11 +1887,16 @@ ${reactionCandidates.length ? `\nReactable recent user messages (0-indexed):\n${
 Output protocol: Return ONLY one valid raw JSON object—no Markdown fences, no extra text. Must contain "messages" array where each item has non-empty string "text". No fixed bubble limit—use as many natural bubbles as the moment calls for. Escape newlines inside strings; no trailing commas.
 </runtime_actions>`,
     ...(chatTranslationEnabled(chat.id) && isNonChineseReplyLanguage(character?.language) ? [`<translation_output_rule>
-Auto-translation is ON and this character speaks a non-Chinese language. EVERY item in "messages" MUST include both "text" (original language) and "translation" (plain, natural everyday spoken Simplified Chinese as typed on WeChat—zero TV-drama dubbing or novel phrasing; no original text repeated, no notes, never empty).
+Auto-translation is ON and this character speaks a non-Chinese language. EVERY item in "messages" MUST include both "text" (authentic native foreign language matching the character's nationality, age, class, and persona) and "translation" (faithful, literal-leaning Simplified Chinese that strictly preserves the original meaning, metaphors, nuance, and foreign sentence cadence—no original text repeated, no notes, never empty).
+Translation Fidelity Rules:
+- Keep the foreign phrasing feel ("外语直译感") and translate every concrete word/image accurately so the user feels they are conversing with a real foreign speaker through translation.
+- NEVER over-localize or paraphrase into Chinese WeChat/internet idioms (NEVER turn "Good morning." into "早", NEVER turn "the driest possible reply" into "敷衍的", NEVER insert Chinese slang like "转头就", "装消失", "没动静了", "你到底想干嘛", "整这出", "呗").
+- Still keep the Chinese clean, accurate, and readable according to the speaker's register—not broken machine translation and not goofy old dubbing ("哦我的老伙计").
 Sentence alignment: If "text" contains multiple sentences separated by "。", "translation" must have the exact same count of "。" aligning sentence by sentence.
 Examples:
-{"messages":[{"text":"Good morning","translation":"早"}]}
-{"messages":[{"text":"wait, are you actually sleeping?","translation":"等等，你真睡了？"}]}
+{"messages":[{"text":"Good morning.","translation":"早上好。"}]}
+{"messages":[{"text":"Interesting choice of words.","translation":"很有意思的措辞。"}]}
+{"messages":[{"text":"Take your time. I'm not going anywhere.","translation":"慢慢来。我哪儿也不去。"}]}
 </translation_output_rule>`] : []),
     ...(needsPlan ? [PLAN_PROMPT] : []),
   ].join('\n\n')
