@@ -6379,6 +6379,7 @@ function dismissFriendRequest(request) {
 .friend-search-page .friend-search-results{border:0;box-shadow:none;background:transparent}
 /* 聊天气泡：双方气泡圆角统一为 8px。 */
 :deep(.message-row.them .message-bubble),:deep(.message-row.me .message-bubble){border-radius:8px!important}
+:deep(.message-row.them .message-bubble),:deep(.message-row.me .message-bubble){padding:7px 11px!important}
 /* 输入区工具图标：保持原有图形含义，统一线宽与尺寸，并让按钮间距均匀。 */
 :deep(.composer-toolbar){padding:0 10px!important}
 :deep(.composer-toolbar .composer-tool){width:38px!important;height:38px!important;border-radius:12px!important;transition:background .15s ease}
