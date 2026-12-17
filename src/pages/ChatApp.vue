@@ -4495,19 +4495,20 @@ function dismissFriendRequest(request) {
               <span class="chat-setting-icon ic-amber"><SlidersHorizontal :size="19" :stroke-width="1.9" /></span>
               <div class="chat-setting-copy"><strong>图片传输画质</strong><small>{{ selectedImageQuality()?.label }} · {{ selectedImageQuality()?.tokens }} tokens/张</small></div>
             </section>
-            <div class="inline-pill-strip" role="radiogroup" aria-label="图片传输画质">
+            <div class="inline-option-list" role="radiogroup" aria-label="图片传输画质">
               <button
                 v-for="option in imageQualityOptions"
                 :key="option.id"
                 type="button"
                 role="radio"
-                class="inline-choice-pill"
+                class="inline-option-row"
                 :class="{ active: imageQuality() === option.id }"
                 :aria-checked="imageQuality() === option.id"
                 @click="setImageQuality(option.id)"
               >
-                <strong>{{ option.label }}</strong>
-                <small>{{ option.tokens }}t</small>
+                <span class="inline-option-label">{{ option.label }}</span>
+                <small class="inline-option-meta">{{ option.tokens }} tokens/张</small>
+                <Check v-if="imageQuality() === option.id" class="inline-option-check" :size="16" :stroke-width="2.2" />
               </button>
             </div>
 
@@ -4605,19 +4606,19 @@ function dismissFriendRequest(request) {
               <span class="chat-setting-icon ic-rose"><Palette :size="19" :stroke-width="1.9" /></span>
               <div class="chat-setting-copy"><strong>气泡颜色</strong><small>{{ chatChoiceConfig['bubble-color'].options.find((option) => option.id === (chatAppearance('bubbleColor') || 'default'))?.label }}</small></div>
             </section>
-            <div class="inline-color-strip" role="radiogroup" aria-label="气泡颜色">
+            <div class="inline-option-list" role="radiogroup" aria-label="气泡颜色">
               <button
                 v-for="option in chatChoiceConfig['bubble-color'].options"
                 :key="option.id"
                 type="button"
                 role="radio"
-                class="inline-color-option"
+                class="inline-option-row"
                 :class="{ active: (chatAppearance('bubbleColor') || 'default') === option.id }"
                 :aria-checked="(chatAppearance('bubbleColor') || 'default') === option.id"
                 @click="setChatAppearance('bubbleColor', option.id)"
               >
-                <span class="inline-color-dot" :style="{ background: myBubblePresets[option.id]?.bg || '#0099ff' }" />
-                <small>{{ option.label }}</small>
+                <span class="inline-option-label">{{ option.label }}</span>
+                <Check v-if="(chatAppearance('bubbleColor') || 'default') === option.id" class="inline-option-check" :size="16" :stroke-width="2.2" />
               </button>
             </div>
           </div>
@@ -8137,6 +8138,54 @@ function dismissFriendRequest(request) {
   border-radius: 50%;
   flex: none;
   box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.1);
+}
+
+/* 内联选项竖排列表：图片画质与气泡颜色共用。无卡片底色，选中项用加粗和对勾，不用黑色填充 */
+.chat-settings-page .inline-option-list {
+  display: flex;
+  flex-direction: column;
+  padding: 0 18px 12px 50px;
+  margin: 0;
+  background: #ffffff;
+  border-bottom: 1px solid #f1f1f4;
+}
+.chat-settings-page .chat-settings-group > .inline-option-list:last-child {
+  border-bottom: 0;
+}
+.inline-option-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 40px;
+  padding: 8px 0;
+  border: 0;
+  border-bottom: 1px solid #f1f1f4;
+  background: transparent;
+  color: #1c1c1e;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.inline-option-row:last-child {
+  border-bottom: 0;
+}
+.inline-option-label {
+  flex: 1;
+  min-width: 0;
+  font-size: 13px;
+}
+.inline-option-meta {
+  flex: none;
+  font-size: 11px;
+  color: #8e8e93;
+}
+.inline-option-row.active .inline-option-label {
+  font-weight: 600;
+}
+.inline-option-check {
+  flex: none;
+  color: #1c1c1e;
 }
 
 /* 内联世界书与模型口味列表 */
