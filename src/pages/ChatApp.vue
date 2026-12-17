@@ -5892,6 +5892,12 @@ function dismissFriendRequest(request) {
 :deep(.moment-translate-button:disabled){opacity:.55;cursor:default}
 :deep(.moment-translation){display:block;margin-top:2px;color:#8e8e93;font-size:10px;line-height:1.45;white-space:pre-wrap;overflow-wrap:anywhere}
 :deep(.moment-comment .moment-translate-button){align-self:flex-start}
+/* 设置条目只保留标题：隐藏标题下方的灰色说明文字（聊天设置、我的页、朋友圈设置） */
+.chat-settings-page .chat-setting-copy > small,
+.chat-app .my-page .my-row-copy > small,
+.my-sub-page .my-sub-list .preference-copy > small {
+  display: none;
+}
 </style>
 <style scoped>
 :deep(.message-bubble .message-text) { font-family: var(--chat-bubble-font-family, inherit); white-space: pre-wrap; overflow-wrap: anywhere; }
@@ -6955,7 +6961,7 @@ function dismissFriendRequest(request) {
 /* 聊天外观：头像形状（圆形 / 圆角方形） */
 .conversation-overlay.avatar-rounded :deep(.tiny-avatar){border-radius:12px!important;overflow:hidden!important}
 /* 聊天外观：圆角气泡。四个角统一为 12px，约为单行气泡高度的三成。 */
-.conversation-overlay.bubble-rounded :deep(.message-row .message-bubble){border-radius:12px!important}
+.conversation-overlay.bubble-rounded :deep(.message-row .message-bubble){border-radius:18px!important}
 /* 聊天外观：我方气泡颜色，只改 me 一侧的文字气泡和语音条，对方气泡不受影响。 */
 .conversation-overlay :deep(.message-row.me .message-bubble){background:var(--my-bubble-bg)!important;color:var(--my-bubble-fg)!important}
 .conversation-overlay :deep(.message-row.me .voice-bubble){background:var(--my-bubble-bg);color:var(--my-bubble-fg)}
@@ -8596,3 +8602,13 @@ function dismissFriendRequest(request) {
   font-size: 13px;
 }
 </style>
+
+            <section class="chat-setting-card">
+              <span class="chat-setting-icon ic-rose"><Heart :size="19" :stroke-width="1.9" /></span>
+              <div class="chat-setting-copy"><strong>拍一拍</strong><small>{{ pokeEnabled() ? '开启' : '关闭' }}，双击角色头像拍一拍，角色也会主动拍你</small></div>
+              <button type="button" class="toggle-switch" :class="{ on: pokeEnabled() }" role="switch" :aria-checked="pokeEnabled()" aria-label="拍一拍" @click="setChatAppearance('poke', pokeEnabled() ? 'off' : 'on')"><i /></button>
+            </section>
+            <div v-if="pokeEnabled()" class="poke-suffix-editor">
+              <label><span>角色拍我的后缀</span><input type="text" maxlength="200" :value="chatAppearance('pokeMeSuffixes')" placeholder="小脸蛋、大屁股（留空则由角色自拟）" @change="setChatAppearance('pokeMeSuffixes', $event.target.value.trim())" /></label>
+              <label><span>我拍角色的后缀</span><input type="text" maxlength="200" :value="chatAppearance('pokeThemSuffixes')" placeholder="肩膀、头顶（留空则只显示拍了拍）" @change="setChatAppearance('pokeThemSuffixes', $event.target.value.trim())" /></label>
+            </div>
