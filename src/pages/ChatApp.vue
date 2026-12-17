@@ -8603,13 +8603,3 @@ function dismissFriendRequest(request) {
   font-size: 13px;
 }
 </style>
-
-            <section class="chat-setting-card">
-              <span class="chat-setting-icon ic-rose"><Heart :size="19" :stroke-width="1.9" /></span>
-              <div class="chat-setting-copy"><strong>拍一拍</strong><small>{{ pokeEnabled() ? '开启' : '关闭' }}，双击角色头像拍一拍，角色也会主动拍你</small></div>
-              <button type="button" class="toggle-switch" :class="{ on: pokeEnabled() }" role="switch" :aria-checked="pokeEnabled()" aria-label="拍一拍" @click="setChatAppearance('poke', pokeEnabled() ? 'off' : 'on')"><i /></button>
-            </section>
-            <div v-if="pokeEnabled()" class="poke-suffix-editor">
-              <label><span>角色拍我的后缀</span><input type="text" maxlength="200" :value="chatAppearance('pokeMeSuffixes')" placeholder="小脸蛋、大屁股（留空则由角色自拟）" @change="setChatAppearance('pokeMeSuffixes', $event.target.value.trim())" /></label>
-              <label><span>我拍角色的后缀</span><input type="text" maxlength="200" :value="chatAppearance('pokeThemSuffixes')" placeholder="肩膀、头顶（留空则只显示拍了拍）" @change="setChatAppearance('pokeThemSuffixes', $event.target.value.trim())" /></label>
-            </div>
