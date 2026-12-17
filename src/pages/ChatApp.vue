@@ -6289,7 +6289,7 @@ function dismissFriendRequest(request) {
 :deep(.text-image-card){border-radius:12px;box-shadow:0 4px 14px rgba(25,35,50,.1)}
 @media(max-width:600px){
   :deep(.message-list){padding:16px 12px 22px}
-  :deep(.message-row.them .message-bubble),:deep(.message-row.me .message-bubble){max-width:min(82%,360px);padding:10px 13px;font-size:14px;font-weight:400}
+  :deep(.message-row.them .message-bubble),:deep(.message-row.me .message-bubble){max-width:min(82%,360px);padding:10px 13px;font-size:16px;font-weight:400}
   
   :deep(.composer-input-row){min-height:48px}
   :deep(.composer-with-quote .composer-input-row){min-height:48px}
