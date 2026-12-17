@@ -3877,9 +3877,9 @@ function dismissFriendRequest(request) {
 </script>
 
 <template>
-  <div class="chat-app" :class="{ 'chat-list-home': currentTab === '聊天' || currentTab === '联系人' }" :style="chatAppearanceStyle">
-    <header class="topbar" :class="{ 'moments-topbar': currentTab === '朋友圈', 'chat-list-topbar': currentTab === '聊天' || currentTab === '联系人' }">
-      <button v-if="currentTab !== '聊天' && currentTab !== '联系人'" class="back-button" aria-label="返回桌面" @click="emit('close')"><svg viewBox="0 0 24 24"><path d="m15 5-7 7 7 7"/></svg></button>
+  <div class="chat-app" :class="{ 'chat-list-home': currentTab === '聊天' || currentTab === '联系人', 'my-tab-active': currentTab === '我的' }" :style="chatAppearanceStyle">
+    <header class="topbar" :class="{ 'moments-topbar': currentTab === '朋友圈', 'chat-list-topbar': currentTab === '聊天' || currentTab === '联系人' || currentTab === '我的' }">
+      <button v-if="currentTab !== '聊天' && currentTab !== '联系人' && currentTab !== '我的'" class="back-button" aria-label="返回桌面" @click="emit('close')"><svg viewBox="0 0 24 24"><path d="m15 5-7 7 7 7"/></svg></button>
       <div class="topbar-spacer" />
       <button v-if="currentTab === '朋友圈'" class="round-action" aria-label="搜索人物" @click="openFriendSearch"><svg viewBox="0 0 24 24"><circle cx="10.8" cy="10.8" r="6.8"/><path d="m16 16 4.5 4.5"/></svg></button>
       <button v-if="currentTab === '朋友圈'" class="round-action moments-camera-action" type="button" :aria-label="momentsDraftSaved ? '继续编辑草稿' : '分享此刻'" @click="openMomentComposer">
@@ -4660,17 +4660,21 @@ function dismissFriendRequest(request) {
               <button type="button" class="toggle-switch" :class="{ on: autoStatusEnabled() }" role="switch" :aria-checked="autoStatusEnabled()" aria-label="自动更新角色状态" @click="setAutoStatusEnabled(!autoStatusEnabled())"><i /></button>
             </section>
 
-            <div class="chat-settings-section-divider">聊天记录管理</div>
-            <button type="button" class="chat-setting-card history-action-row history-clear-row" @click="openHistoryAction('clear')">
-              <span class="history-action-icon ic-gold" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 7h16M10 11v6m4-6v6M6 7l1 14h10l1-14M9 7V4h6v3"/></svg></span><span>清除聊天记录</span>
-            </button>
-            <button type="button" class="chat-setting-card history-action-row history-delete-friend-row" @click="friendDeleteConfirmOpen = true" :disabled="!isFriend(activeChat.id)">
-              <span class="history-action-icon ic-crimson" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="10" cy="8" r="4"/><path d="M3 20a7 7 0 0 1 11-5.7M17 11l5 5m0-5-5 5"/></svg></span><span>删除好友</span>
-            </button>
-            <button type="button" class="chat-setting-card history-action-row history-restart-row" @click="openHistoryAction('restart')">
-              <span class="history-action-icon ic-coral" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M20 7v5h-5M4.9 9A7.5 7.5 0 0 1 18 6l2 6M4 17v-5h5m10.1 3A7.5 7.5 0 0 1 6 18l-2-6"/></svg></span><span>重启这段聊天</span>
-            </button>
           </div>
+          <template v-if="chatSettingsTab === 'interact'">
+            <div class="chat-settings-section-divider">聊天记录管理</div>
+            <div class="chat-settings-group chat-history-card">
+              <button type="button" class="chat-setting-card history-action-row history-clear-row" @click="openHistoryAction('clear')">
+                <span class="history-action-icon ic-gold" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 7h16M10 11v6m4-6v6M6 7l1 14h10l1-14M9 7V4h6v3"/></svg></span><span class="history-action-label">清除聊天记录</span><span class="my-chevron" aria-hidden="true">›</span>
+              </button>
+              <button type="button" class="chat-setting-card history-action-row history-delete-friend-row" @click="friendDeleteConfirmOpen = true" :disabled="!isFriend(activeChat.id)">
+                <span class="history-action-icon ic-crimson" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="10" cy="8" r="4"/><path d="M3 20a7 7 0 0 1 11-5.7M17 11l5 5m0-5-5 5"/></svg></span><span class="history-action-label">删除好友</span><span class="my-chevron" aria-hidden="true">›</span>
+              </button>
+              <button type="button" class="chat-setting-card history-action-row history-restart-row" @click="openHistoryAction('restart')">
+                <span class="history-action-icon ic-coral" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M20 7v5h-5M4.9 9A7.5 7.5 0 0 1 18 6l2 6M4 17v-5h5m10.1 3A7.5 7.5 0 0 1 6 18l-2-6"/></svg></span><span class="history-action-label">重启这段聊天</span><span class="my-chevron" aria-hidden="true">›</span>
+              </button>
+            </div>
+          </template>
           <p class="chat-settings-footnote">偏好仅应用于当前聊天 · 清除与重启前会再次确认</p>
         </div>
     </section>
@@ -8166,63 +8170,116 @@ function dismissFriendRequest(request) {
   color: #8a8e94;
 }
 
-/* 朋友圈设置页同步「我的」页：放大多彩圆形图标 + 正常应用字号 */
-.my-sub-page .my-sub-list .my-row {
-  min-height: 58px !important;
-  padding: 11px 2px !important;
-  gap: 12px !important;
+/* 朋友圈设置页：同步「我的」与「聊天设置」的无图标白底卡片与细分割线 UI */
+.my-sub-overlay,
+.my-sub-page,
+.my-sub-page .my-sub-header {
+  background: #fafafa !important;
+}
+.my-sub-page .my-sub-list {
+  display: flex;
+  flex-direction: column;
+  padding: 0 !important;
+  border-radius: 18px !important;
+  border: 1px solid rgba(0, 0, 0, 0.05) !important;
+  background: #ffffff !important;
+  box-shadow: none !important;
+  overflow: hidden;
 }
 .my-sub-page .my-sub-list .preference-icon {
-  width: 38px !important;
-  height: 38px !important;
-  border-radius: 50% !important;
-  flex: none;
-  display: grid;
-  place-items: center;
-  backdrop-filter: none !important;
-  -webkit-backdrop-filter: none !important;
+  display: none !important;
 }
-.my-sub-page .my-sub-list .preference-icon.ic-violet {
-  background: #efeafd !important;
-  color: #6e50c6 !important;
+.my-sub-page .my-sub-list .my-row {
+  width: 100%;
+  box-sizing: border-box;
+  min-height: 56px !important;
+  margin: 0 !important;
+  padding: 15px 18px !important;
+  gap: 12px !important;
+  border: 0 !important;
+  border-bottom: 1px solid #f1f1f4 !important;
+  border-radius: 0 !important;
+  background: #ffffff !important;
+  box-shadow: none !important;
 }
-.my-sub-page .my-sub-list .preference-icon.ic-teal {
-  background: #e5f5f5 !important;
-  color: #1f8287 !important;
+.my-sub-page .my-sub-list .my-row:active {
+  background: #f8f8fa !important;
 }
-.my-sub-page .my-sub-list .preference-icon.ic-sky {
-  background: #e8f3ff !important;
-  color: #2d76d2 !important;
-}
-.my-sub-page .my-sub-list .preference-icon.ic-rose {
-  background: #fdebf2 !important;
-  color: #cd4a78 !important;
-}
-.my-sub-page .my-sub-list .preference-icon.ic-amber {
-  background: #fef3df !important;
-  color: #c97816 !important;
-}
-.my-sub-page .my-sub-list .preference-icon svg {
-  width: 19px !important;
-  height: 19px !important;
+.my-sub-page .my-sub-list .preference-copy {
+  gap: 4px;
 }
 .my-sub-page .my-sub-list .preference-copy strong {
-  font-size: 15px !important;
-  line-height: 1.4;
+  font-size: 15.5px !important;
+  font-weight: 500 !important;
+  line-height: 1.35 !important;
+  color: #1c1c1e !important;
 }
 .my-sub-page .my-sub-list .preference-copy small {
   font-size: 12.5px !important;
-  line-height: 1.45;
+  font-weight: 400 !important;
+  line-height: 1.45 !important;
+  color: #8e8e93 !important;
 }
-.my-sub-page .preference-note,
+.my-sub-page .toggle-pill {
+  position: relative;
+  flex: none;
+  width: 48px !important;
+  height: 28px !important;
+  padding: 0 !important;
+  border: 0 !important;
+  border-radius: 999px !important;
+  background: #d2d2d7 !important;
+  box-shadow: none !important;
+  transition: background 0.2s ease !important;
+}
+.my-sub-page .toggle-pill i {
+  position: absolute !important;
+  top: 2px !important;
+  left: 2px !important;
+  width: 24px !important;
+  height: 24px !important;
+  border-radius: 50% !important;
+  background: #ffffff !important;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.14) !important;
+  transition: transform 0.22s cubic-bezier(0.32, 1.15, 0.45, 1) !important;
+}
+.my-sub-page .toggle-pill.on {
+  background: #f5d000 !important;
+}
+.my-sub-page .toggle-pill.on i {
+  transform: translateX(20px) !important;
+}
+.my-sub-page .my-sub-list .preference-note {
+  margin: 0 !important;
+  padding: 12px 18px !important;
+  font-size: 12.5px !important;
+  line-height: 1.55 !important;
+  color: #8e8e93 !important;
+  background: #fbfbfc !important;
+  border-bottom: 1px solid #f1f1f4 !important;
+}
+.my-sub-page .my-sub-list > .preference-note:last-child {
+  border-bottom: 0 !important;
+}
+.my-sub-page .moments-interval-control {
+  padding: 14px 18px !important;
+  background: #ffffff !important;
+  border-bottom: 1px solid #f1f1f4 !important;
+}
 .my-sub-page .moments-interval-control small {
   font-size: 12.5px !important;
   line-height: 1.55;
+  color: #8e8e93;
 }
 .my-sub-page .moments-interval-heading,
 .my-sub-page .moments-interval-custom,
 .my-sub-page .moments-interval-custom input {
   font-size: 14px !important;
+}
+.my-sub-page .visitor-warning-inline {
+  margin: 10px 18px !important;
+  border-radius: 14px !important;
+  background: #f7f7f9 !important;
 }
 .my-sub-page .visitor-warning-heading strong {
   font-size: 14.5px !important;
@@ -8232,41 +8289,231 @@ function dismissFriendRequest(request) {
   font-size: 13.5px !important;
 }
 
-/* 我的页 & 聊天设置页：调整为一般手机应用的标准舒适字号 */
-.chat-app .my-page .my-profile strong {
-  font-size: 18px !important;
+/* 我的页去掉顶部白色顶栏；我的页 & 聊天设置页改为偏白的浅白底色 */
+.chat-app.my-tab-active {
+  background: #fafafa !important;
+  --bottom-nav-surface: #fafafa;
+  padding-top: 0 !important;
 }
-.chat-app .my-page .my-row {
-  min-height: 58px;
-  padding: 11px 2px;
-  gap: 12px;
+.chat-app.my-tab-active > .topbar {
+  display: none !important;
+}
+.chat-app.my-tab-active > .chat-content {
+  padding-top: 0 !important;
+  background: #fafafa !important;
+}
+.chat-app.my-tab-active .my-page {
+  padding-top: calc(env(safe-area-inset-top, 0px) + 18px) !important;
+}
+.chat-app.my-tab-active .my-topbar {
+  display: none !important;
+}
+.chat-app .my-page,
+.chat-settings-page {
+  background: #fafafa !important;
+}
+.chat-settings-page .chat-settings-header {
+  background: #fafafa !important;
+}
+.chat-app .my-page .my-profile {
+  margin-bottom: 18px;
+}
+.chat-app .my-page .my-profile strong,
+.chat-settings-page .chat-settings-intro h3 {
+  font-size: 18px !important;
+  font-weight: 600;
+  color: #1c1c1e;
+}
+
+/* 隐藏左侧图标 */
+.chat-app .my-page .my-row-icon,
+.chat-settings-page .chat-setting-icon,
+.chat-settings-page .history-action-icon {
+  display: none !important;
+}
+
+/* 卡片容器：纯白、大圆角、极细边框、无重阴影 */
+.chat-app .my-page .my-list,
+.chat-settings-page .chat-settings-group {
+  display: flex;
+  flex-direction: column;
+  gap: 0 !important;
+  margin: 0 0 14px !important;
+  padding: 0 !important;
+  border-radius: 18px !important;
+  border: 1px solid rgba(0, 0, 0, 0.05) !important;
+  background: #ffffff !important;
+  box-shadow: none !important;
+  overflow: hidden;
+}
+
+/* 卡片内每一行：统一左右留白、极细横线分隔、无左侧图标 */
+.chat-app .my-page .my-row,
+.chat-settings-page .chat-setting-card {
+  width: 100%;
+  box-sizing: border-box;
+  min-height: 56px !important;
+  margin: 0 !important;
+  padding: 15px 18px !important;
+  gap: 12px !important;
+  border: 0 !important;
+  border-bottom: 1px solid #f1f1f4 !important;
+  border-radius: 0 !important;
+  background: #ffffff !important;
+  box-shadow: none !important;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  text-align: left;
+  transition: background 0.14s ease;
+}
+.chat-app .my-page .my-row:active,
+.chat-settings-page .chat-setting-card:active {
+  background: #f8f8fa !important;
+}
+.chat-app .my-page .my-list > .my-row:last-child,
+.chat-settings-page .chat-settings-group > .chat-setting-card:last-child,
+.chat-settings-page .chat-settings-group > .chat-setting-card.has-inline-below {
+  border-bottom: 0 !important;
+}
+
+/* 文字层级：左主标题 15.5px + 可选副说明 12.5px */
+.chat-app .my-page .my-row-copy,
+.chat-settings-page .chat-setting-copy {
+  min-width: 0;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
 }
 .chat-app .my-page .my-row-copy strong,
 .chat-settings-page .chat-setting-copy strong,
-.chat-settings-page .history-action-row {
-  font-size: 15px !important;
-  line-height: 1.4;
+.chat-settings-page .history-action-row,
+.chat-settings-page .history-action-label {
+  font-size: 15.5px !important;
+  font-weight: 500 !important;
+  line-height: 1.35 !important;
+  color: #1c1c1e !important;
+  letter-spacing: 0.005em;
 }
 .chat-app .my-page .my-row-copy small,
 .chat-settings-page .chat-setting-copy small {
   font-size: 12.5px !important;
-  line-height: 1.45;
+  font-weight: 400 !important;
+  line-height: 1.45 !important;
+  color: #8e8e93 !important;
 }
+.chat-settings-page .history-action-label {
+  flex: 1;
+}
+.chat-settings-page .history-delete-friend-row .history-action-label {
+  color: #ff3b30 !important;
+}
+.chat-settings-page .history-action-row:disabled {
+  opacity: 0.4;
+}
+
+/* 右侧轻量箭头 */
 .chat-app .my-page .my-chevron,
 .chat-settings-page .my-chevron,
 .chat-settings-page .inline-expand-arrow {
-  font-size: 20px;
+  flex: none;
+  color: #c7c7cc !important;
+  font-size: 17px !important;
+  font-weight: 400;
+  line-height: 1;
 }
-.chat-settings-page .chat-settings-intro h3 {
-  font-size: 18px !important;
+.chat-settings-page .inline-expand-arrow.open {
+  color: #8e8e93 !important;
+}
+
+/* 开关样式：对齐参考图极简胶囊滑块（关闭浅灰，开启明黄） */
+.chat-app .my-page .my-switch,
+.chat-settings-page .toggle-switch {
+  position: relative;
+  flex: none;
+  width: 48px !important;
+  height: 28px !important;
+  padding: 0 !important;
+  border: 0 !important;
+  border-radius: 999px !important;
+  background: #d2d2d7 !important;
+  box-shadow: none !important;
+  transition: background 0.2s ease !important;
+}
+.chat-app .my-page .my-switch i,
+.chat-settings-page .toggle-switch i {
+  position: absolute !important;
+  top: 2px !important;
+  left: 2px !important;
+  width: 24px !important;
+  height: 24px !important;
+  border-radius: 50% !important;
+  background: #ffffff !important;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.14) !important;
+  transition: transform 0.22s cubic-bezier(0.32, 1.15, 0.45, 1) !important;
+}
+.chat-app .my-page .my-switch.on,
+.chat-settings-page .toggle-switch.on {
+  background: #f5d000 !important;
+}
+.chat-app .my-page .my-switch.on i,
+.chat-settings-page .toggle-switch.on i {
+  transform: translateX(20px) !important;
+}
+
+/* 聊天设置顶部胶囊切换栏与分区标题 */
+.chat-settings-page .chat-settings-tabs {
+  background: #eaecef;
+  margin: 4px 0 14px;
 }
 .chat-settings-page .chat-settings-tab {
-  min-height: 38px;
+  min-height: 36px;
   font-size: 14px;
 }
-.chat-settings-page .chat-setting-card {
-  min-height: 58px;
-  padding: 12px 2px;
+.chat-settings-page .chat-settings-section-divider {
+  margin: 14px 6px 8px;
+  font-size: 13px;
+  font-weight: 500;
+  color: #8e8e93;
+}
+
+/* 卡片内部展开编辑区与选项条：对齐 18px 留白，融入卡片 */
+.chat-settings-page .chat-inline-panel,
+.chat-settings-page .chat-inline-panel.inline-timezone-panel {
+  padding: 12px 18px 16px !important;
+  background: #fafafa;
+  border-bottom: 1px solid #f1f1f4;
+}
+.chat-settings-page .chat-settings-group > .chat-inline-panel:last-child,
+.chat-settings-page .chat-settings-group > .inline-pill-strip:last-child,
+.chat-settings-page .chat-settings-group > .inline-color-strip:last-child {
+  border-bottom: 0;
+}
+.chat-settings-page .inline-pill-strip,
+.chat-settings-page .inline-color-strip {
+  padding: 2px 18px 16px !important;
+  margin: 0 !important;
+  background: #ffffff;
+  border-bottom: 1px solid #f1f1f4;
+}
+.chat-settings-page .flavor-badge-pill,
+.chat-settings-page .inline-clear-btn {
+  padding: 5px 12px;
+  border-radius: 10px;
+  background: #f5f5f7;
+  color: #1c1c1e;
+  font-size: 13.5px;
+  font-weight: 500;
+}
+.chat-settings-page .inline-stepper {
+  background: #f5f5f7;
+  border-radius: 10px;
+}
+.chat-settings-page .inline-stepper input {
+  font-size: 14.5px;
+  font-weight: 600;
+  color: #1c1c1e;
 }
 .chat-settings-page .inline-text-input,
 .chat-settings-page .inline-date-input,
@@ -8277,11 +8524,9 @@ function dismissFriendRequest(request) {
 .chat-settings-page .inline-field-block > span,
 .chat-settings-page .inline-city-title,
 .chat-settings-page .inline-age-card,
-.chat-settings-page .inline-clear-btn,
 .chat-settings-page .inline-choice-pill strong,
 .chat-settings-page .inline-mini-segment button,
-.chat-settings-page .inline-color-option,
-.chat-settings-page .flavor-badge-pill {
+.chat-settings-page .inline-color-option {
   font-size: 13px;
 }
 .chat-settings-page .inline-panel-hint,
@@ -8289,10 +8534,16 @@ function dismissFriendRequest(request) {
 .chat-settings-page .chat-settings-footnote {
   font-size: 12px;
 }
-.chat-settings-page .inline-stepper input {
-  font-size: 14px;
-}
 .chat-settings-page .auto-status-interval {
+  margin-top: 6px;
+  align-self: flex-start;
+  height: 30px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 8px;
+  background: #f5f5f7;
+  color: #1c1c1e;
+  font: inherit;
   font-size: 13px;
 }
 </style>
