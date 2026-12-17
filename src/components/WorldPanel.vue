@@ -165,7 +165,7 @@ function nameOf(id) {
 
 <style scoped>
 /* 世界页：无顶部留白，无白色卡片，平面列表，成员带头像，常规手机应用字号 */
-.wa-page{position:fixed;inset:0;z-index:60;display:flex;flex-direction:column;box-sizing:border-box;padding:0;background:#f4f4f6;color:#1c1c1e;font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif;font-size:15px;overflow:hidden}
+.wa-page{position:fixed;inset:0;z-index:60;display:flex;flex-direction:column;box-sizing:border-box;padding:0;background:#fff;color:#1c1c1e;font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif;font-size:15px;overflow:hidden}
 .wa-top{flex:none;display:grid;grid-template-columns:34px 1fr 34px;align-items:center;gap:8px;padding:calc(env(safe-area-inset-top) + 10px) 14px 8px}
 .wa-title{text-align:center}
 .wa-title h2{margin:0;font-size:18px;font-weight:600;letter-spacing:.01em}
