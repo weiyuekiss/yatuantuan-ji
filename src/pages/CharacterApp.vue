@@ -1494,7 +1494,7 @@ button,input{font:inherit}
 .poster-danger>span{color:#8e8e93}
 .poster-danger-confirm{background:#b33a3a !important;border-color:#b33a3a !important;color:#fff !important}
 /* 新建角色页：浅灰底、白色档案表，虚线输入框，黑色胶囊按钮。仅作用于 .nb-page。 */
-.nb-page{background:#f2f2f7;color:#1c1c1e;padding:calc(env(safe-area-inset-top) + 52px) 16px calc(env(safe-area-inset-bottom) + 24px);align-items:flex-start}
+.nb-page{background:#fff;color:#1c1c1e;padding:calc(env(safe-area-inset-top) + 52px) 16px calc(env(safe-area-inset-bottom) + 24px);align-items:flex-start}
 .nb-page .nb-close{top:calc(env(safe-area-inset-top) + 12px);left:12px;width:36px;height:36px;display:grid;place-items:center;padding:0;border-radius:50%;background:#fff;color:#1c1c1e;box-shadow:0 1px 2px rgba(0,0,0,.06)}
 .nb-page .nb-file{width:min(100%,640px);display:flex;flex-direction:column;gap:14px;padding:16px;box-sizing:border-box;border-radius:20px;background:#fff;box-shadow:0 1px 2px rgba(0,0,0,.04)}
 .nb-head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;padding-bottom:12px;border-bottom:1px solid #e5e5ea}
@@ -1535,7 +1535,7 @@ button,input{font:inherit}
 .nb-page .nb-photo{width:128px;height:156px}}
 /* 人物应用主页：人设库。浅灰底、白色胶囊切换栏、半透明浅灰卡片，字号和间距都偏小 */
 .character-app .roster-page button:active{transform:none!important;box-shadow:none!important;filter:none!important}
-.roster-page{position:absolute;inset:0;z-index:1;display:flex;flex-direction:column;box-sizing:border-box;padding:calc(env(safe-area-inset-top) + 14px) 14px calc(env(safe-area-inset-bottom) + 60px);background:#f4f4f6;color:#1c1c1e;overflow:hidden}
+.roster-page{position:absolute;inset:0;z-index:1;display:flex;flex-direction:column;box-sizing:border-box;padding:calc(env(safe-area-inset-top) + 14px) 14px calc(env(safe-area-inset-bottom) + 60px);background:#fff;color:#1c1c1e;overflow:hidden}
 .character-app .roster-page{font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif!important}
 .roster-head{flex:none;display:flex;align-items:baseline;justify-content:space-between;gap:8px;padding:0 4px 10px}
 .roster-title{margin:0;font-size:14px;font-weight:600!important;color:#1c1c1e;letter-spacing:.01em}
@@ -1563,7 +1563,7 @@ button,input{font:inherit}
 .roster-float .roster-add:hover{background:#e5e5ea}
 /* 角色档案页与新建角色页：浅灰底、白色档案卡片、浅灰输入框、无分割线、输入文字统一 12px（覆盖上方同类规则） */
 .character-app .nb-page button:active,.character-app .nbdel-card button:active{transform:none!important;box-shadow:none!important;filter:none!important}
-.nb-page{font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif!important;background:#f4f4f6;color:#1c1c1e;padding:calc(env(safe-area-inset-top) + 46px) 14px calc(env(safe-area-inset-bottom) + 24px)}
+.nb-page{font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif!important;background:#fff;color:#1c1c1e;padding:calc(env(safe-area-inset-top) + 46px) 14px calc(env(safe-area-inset-bottom) + 24px)}
 .nb-page .nb-close{top:calc(env(safe-area-inset-top) + 10px);left:12px;width:28px;height:28px;background:#e8e8ed;color:#3c3c43;box-shadow:none}
 .nb-page .nb-file{width:min(100%,540px);gap:10px;padding:14px;border:0;border-radius:18px;background:#fff;box-shadow:none;font-family:inherit!important}
 .nb-page .nb-head,.nb-page .nb-block,.nb-page .nb-foot{border:0}
