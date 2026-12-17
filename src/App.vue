@@ -33,7 +33,7 @@ onMounted(() => {
   enterTimer = window.setTimeout(() => {
     showWelcome.value = false
     buildInfoTimer = window.setTimeout(() => { showBuildInfo.value = false }, 5000)
-  }, reducedMotion ? 150 : 2650)
+  }, reducedMotion ? 150 : 1000)
 })
 onUnmounted(() => {
   window.clearTimeout(enterTimer)
