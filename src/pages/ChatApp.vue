@@ -7900,9 +7900,7 @@ function dismissFriendRequest(request) {
   padding: 9px 2px;
   gap: 12px;
 }
-.chat-app .my-page .my-row-icon,
-.chat-settings-page .chat-setting-icon,
-.chat-settings-page .history-action-icon {
+.chat-app .my-page .my-row-icon {
   width: 38px !important;
   height: 38px !important;
   border-radius: 50% !important;
@@ -7912,9 +7910,7 @@ function dismissFriendRequest(request) {
   backdrop-filter: none;
   -webkit-backdrop-filter: none;
 }
-.chat-app .my-page .my-row-icon svg,
-.chat-settings-page .chat-setting-icon svg,
-.chat-settings-page .history-action-icon svg {
+.chat-app .my-page .my-row-icon svg {
   width: 19px !important;
   height: 19px !important;
 }
@@ -8218,12 +8214,9 @@ function dismissFriendRequest(request) {
 .chat-settings-page .inline-option-list {
   display: flex;
   flex-direction: column;
-  padding: 0 18px 12px 50px;
+  padding: 0 4px 12px 62px;
   margin: 0;
-  background: #ffffff;
-  border-bottom: 1px solid #f1f1f4;
-}
-.chat-settings-page .chat-settings-group > .inline-option-list:last-child {
+  background: transparent;
   border-bottom: 0;
 }
 .inline-option-row {
@@ -8449,15 +8442,12 @@ function dismissFriendRequest(request) {
 }
 
 /* 隐藏左侧图标 */
-.chat-app .my-page .my-row-icon,
-.chat-settings-page .chat-setting-icon,
-.chat-settings-page .history-action-icon {
+.chat-app .my-page .my-row-icon {
   display: none !important;
 }
 
 /* 卡片容器：纯白、大圆角、极细边框、无重阴影 */
-.chat-app .my-page .my-list,
-.chat-settings-page .chat-settings-group {
+.chat-app .my-page .my-list {
   display: flex;
   flex-direction: column;
   gap: 0 !important;
@@ -8471,8 +8461,7 @@ function dismissFriendRequest(request) {
 }
 
 /* 卡片内每一行：统一左右留白、极细横线分隔、无左侧图标 */
-.chat-app .my-page .my-row,
-.chat-settings-page .chat-setting-card {
+.chat-app .my-page .my-row {
   width: 100%;
   box-sizing: border-box;
   min-height: 56px !important;
@@ -8490,37 +8479,29 @@ function dismissFriendRequest(request) {
   text-align: left;
   transition: background 0.14s ease;
 }
-.chat-app .my-page .my-row:active,
-.chat-settings-page .chat-setting-card:active {
+.chat-app .my-page .my-row:active {
   background: #f8f8fa !important;
 }
-.chat-app .my-page .my-list > .my-row:last-child,
-.chat-settings-page .chat-settings-group > .chat-setting-card:last-child,
-.chat-settings-page .chat-settings-group > .chat-setting-card.has-inline-below {
+.chat-app .my-page .my-list > .my-row:last-child {
   border-bottom: 0 !important;
 }
 
 /* 文字层级：左主标题 15.5px + 可选副说明 12.5px */
-.chat-app .my-page .my-row-copy,
-.chat-settings-page .chat-setting-copy {
+.chat-app .my-page .my-row-copy {
   min-width: 0;
   flex: 1;
   display: flex;
   flex-direction: column;
   gap: 4px;
 }
-.chat-app .my-page .my-row-copy strong,
-.chat-settings-page .chat-setting-copy strong,
-.chat-settings-page .history-action-row,
-.chat-settings-page .history-action-label {
+.chat-app .my-page .my-row-copy strong {
   font-size: 15.5px !important;
   font-weight: 500 !important;
   line-height: 1.35 !important;
   color: #1c1c1e !important;
   letter-spacing: 0.005em;
 }
-.chat-app .my-page .my-row-copy small,
-.chat-settings-page .chat-setting-copy small {
+.chat-app .my-page .my-row-copy small {
   font-size: 12.5px !important;
   font-weight: 400 !important;
   line-height: 1.45 !important;
@@ -8601,24 +8582,19 @@ function dismissFriendRequest(request) {
   color: #8e8e93;
 }
 
-/* 卡片内部展开编辑区与选项条：对齐 18px 留白，融入卡片 */
+/* 内联展开编辑区与选项条：对齐大图标右侧文本起点，无白底卡片 */
 .chat-settings-page .chat-inline-panel,
 .chat-settings-page .chat-inline-panel.inline-timezone-panel {
-  padding: 12px 18px 16px !important;
-  background: #fafafa;
-  border-bottom: 1px solid #f1f1f4;
-}
-.chat-settings-page .chat-settings-group > .chat-inline-panel:last-child,
-.chat-settings-page .chat-settings-group > .inline-pill-strip:last-child,
-.chat-settings-page .chat-settings-group > .inline-color-strip:last-child {
+  padding: 10px 4px 16px 62px !important;
+  background: transparent;
   border-bottom: 0;
 }
 .chat-settings-page .inline-pill-strip,
 .chat-settings-page .inline-color-strip {
-  padding: 2px 18px 16px !important;
+  padding: 2px 4px 14px 62px !important;
   margin: 0 !important;
-  background: #ffffff;
-  border-bottom: 1px solid #f1f1f4;
+  background: transparent;
+  border-bottom: 0;
 }
 .chat-settings-page .flavor-badge-pill,
 .chat-settings-page .inline-clear-btn {
@@ -8670,13 +8646,63 @@ function dismissFriendRequest(request) {
   font-size: 13px;
 }
 
-/* 聊天设置：移除包住整组条目的白色卡片外观 */
-.chat-settings-page .chat-settings-scroll .chat-settings-group,
-.chat-settings-page .chat-settings-scroll .chat-settings-group[ class ] {
+/* 聊天设置：无白色卡片，大号 SVG 图标 + 文本标题 */
+.chat-settings-page .chat-settings-group {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 0 0 18px;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+.chat-settings-page .chat-setting-card {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  width: 100%;
+  box-sizing: border-box;
+  min-height: 64px;
+  padding: 12px 4px;
+  border: 0;
+  border-radius: 14px;
+  background: transparent;
+  box-shadow: none;
+  text-align: left;
+}
+.chat-settings-page .chat-setting-card:active {
+  background: rgba(0, 0, 0, 0.04);
+}
+.chat-settings-page .chat-setting-icon,
+.chat-settings-page .history-action-icon {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 48px;
+  height: 48px;
+  border-radius: 0;
   background: transparent !important;
-  border: 0 !important;
-  border-radius: 0 !important;
-  box-shadow: none !important;
-  overflow: visible !important;
+}
+.chat-settings-page .chat-setting-icon svg,
+.chat-settings-page .history-action-icon svg {
+  width: 34px;
+  height: 34px;
+  stroke-width: 1.65;
+}
+.chat-settings-page .chat-setting-copy {
+  min-width: 0;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.chat-settings-page .chat-setting-copy strong,
+.chat-settings-page .history-action-label {
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 1.35;
+  color: #1c1c1e;
 }
 </style>
