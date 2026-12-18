@@ -6682,16 +6682,16 @@ function dismissFriendRequest(request) {
 .chat-settings-group{margin:0 0 22px;padding:0;border-radius:0;background:transparent;box-shadow:none}
 .chat-settings-group .chat-setting-card{min-height:68px;padding:14px 4px;border:0!important;border-radius:0;background:transparent!important;box-shadow:none}
 .chat-settings-group .chat-setting-card:active{background:transparent}
-.chat-settings-page .chat-setting-icon{width:56px;height:56px;flex:none;border-radius:0;background:transparent;color:#626b78}
-.chat-settings-page .chat-setting-icon svg{width:40px;height:40px;stroke-width:1.65}
+.chat-settings-page .chat-setting-icon{width:28px;height:28px;flex:none;border-radius:0;background:transparent;color:#626b78}
+.chat-settings-page .chat-setting-icon svg{width:19px;height:19px;stroke-width:1.65}
 .chat-settings-page .chat-setting-copy{gap:0}
-.chat-settings-page .chat-setting-copy strong{font-size:17px;line-height:1.4;font-weight:600;color:#1d2024}
+.chat-settings-page .chat-setting-copy strong{font-size:13px;line-height:1.4;font-weight:600;color:#1d2024}
 .chat-setting-copy small{font-size:10.5px;line-height:1.4;white-space:normal;overflow:visible;text-overflow:clip}
 .chat-settings-page .toggle-switch{width:44px;height:26px;min-width:44px}
 .chat-settings-page .toggle-switch i{width:22px;height:22px}
 .chat-settings-page .toggle-switch.on i{transform:translateX(18px)}
 .chat-settings-group .inline-option-list,
-.chat-settings-group .chat-inline-panel{margin-left:56px}
+.chat-settings-group .chat-inline-panel{margin-left:38px}
 .chat-settings-group .history-action-row{width:100%;display:flex;align-items:center;gap:12px;min-height:56px;padding:12px 2px;border:0;background:transparent;color:#1d2024;font:inherit;font-size:13px;font-weight:600;text-align:left;cursor:pointer}
 .chat-settings-group .history-action-row:disabled{opacity:.45;cursor:default}
 .chat-settings-group .history-action-icon{width:48px;height:48px;flex:none;display:grid;place-items:center;border-radius:0;background:transparent;color:#626b78}
@@ -8325,7 +8325,7 @@ function dismissFriendRequest(request) {
   gap: 4px;
 }
 .my-sub-page .my-sub-list .preference-copy strong {
-  font-size: 15.5px !important;
+  font-size: 13px !important;
   font-weight: 500 !important;
   line-height: 1.35 !important;
   color: #1c1c1e !important;
@@ -8495,7 +8495,7 @@ function dismissFriendRequest(request) {
   gap: 4px;
 }
 .chat-app .my-page .my-row-copy strong {
-  font-size: 15.5px !important;
+  font-size: 13px !important;
   font-weight: 500 !important;
   line-height: 1.35 !important;
   color: #1c1c1e !important;
