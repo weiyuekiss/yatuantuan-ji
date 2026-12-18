@@ -943,6 +943,21 @@ function setChatAppearance(key, value) {
   void saveValue('jyos_character_chat_settings', JSON.parse(JSON.stringify(characterChatSettings.value)))
 }
 
+function pokeEnabled(chatId = activeChat.value?.id) {
+  return chatAppearance('pokeEnabled', chatId) === 'on'
+}
+function setPokeSuffix(key, event) {
+  setChatAppearance(key, event.target.value.slice(0, 40))
+}
+function pokeAvatar(event) {
+  if (!activeChat.value || isGroupId(activeChat.value.id) || !pokeEnabled()) return
+  event?.stopPropagation?.()
+  const characterName = activeChat.value.name || '角色'
+  const suffix = (chatAppearance('pokeCharacterSuffix') || '的小脑袋').trim()
+  const text = `你拍了拍${characterName}${suffix ? `的${suffix.replace(/^的/, '')}` : ''}`
+  sendChatItem({ type: 'poke', text }, `（用户双击了你的头像，拍了拍你${suffix ? `的${suffix.replace(/^的/, '')}` : ''}。请自然回应；如果适合，也可以在回复 JSON 中使用 pokeAction 拍拍用户。）`)
+}
+
 // ---------- 模型口味特调（提示词风味） ----------
 const DONUT_FLAVOR_PROMPT = `【聊天模型风味特调 · 甜甜圈】
 <live_persona_chat>
@@ -1777,6 +1792,9 @@ function parseReplyMessages(raw) {
   if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) delete parsed.plan
   const items = Array.isArray(parsed) ? parsed : parsed.messages
   const transferAction = parsed && !Array.isArray(parsed) && (parsed.transferAction === 'accept' || parsed.transferAction === 'return') ? parsed.transferAction : null
+  const pokeAction = parsed && !Array.isArray(parsed) && parsed.pokeAction?.type === 'poke'
+    ? { type: 'poke', suffix: typeof parsed.pokeAction.suffix === 'string' ? parsed.pokeAction.suffix.trim().slice(0, 40) : '' }
+    : null
   if (!Array.isArray(items)) throw new Error('角色没有返回有效的消息列表，请重试。')
   let replies = items.map((item) => typeof item === 'string' ? { text: item } : item).filter((item) => typeof item?.text === 'string' && item.text.trim()).map((item) => { const isDocument = item.type === 'file' && typeof item.content === 'string' && item.content.trim(); const safeName = typeof item.fileName === 'string' ? item.fileName.trim().replace(/[\\\\/:*?"<>|\u0000-\u001f]/g, '_').slice(0, 100) : ''; return ({ text: item.text.trim(), translation: typeof item.translation === 'string' ? item.translation.trim().slice(0, 12000) : '', type: isDocument ? 'file' : ['text-image', 'transfer', 'voice'].includes(item.type) ? item.type : 'text', fileName: safeName || '角色文档.txt', content: typeof item.content === 'string' ? item.content.trim().slice(0, isDocument ? 50000 : 1000) : '', amount: Number(item.amount) > 0 ? Number(item.amount) : null, voiceDescription: typeof item.voiceDescription === 'string' ? item.voiceDescription.trim().slice(0, 240) : '', feeling: typeof item.feeling === 'string' ? item.feeling.trim().slice(0, 700) : '', replyTo: Number.isInteger(item.replyTo) && item.replyTo >= 0 ? item.replyTo : null, reactionTo: Number.isInteger(item.reactionTo) && item.reactionTo >= 0 ? item.reactionTo : null, reactionEmoji: normalizeReaction(item.reactionEmoji), status: normalizeStatus(item.status)}) })
   replies = splitSentenceReplies(replies)
@@ -1784,6 +1802,7 @@ function parseReplyMessages(raw) {
   if (typeof parsed.feeling === 'string' && parsed.feeling.trim()) replies[0].feeling = parsed.feeling.trim().slice(0, 700)
 
   replies.transferAction = transferAction
+  replies.pokeAction = pokeAction
   return replies
 }
 
@@ -1882,6 +1901,7 @@ async function requestCharacterReply(chat, history, controller, previousStatus =
     ...cityMappingPrompts(characterChatSettings.value[chat.id]?.cityMapping),
     `<runtime_actions>
 Pending user transfer: If context shows a pending user transfer ("等待对方收款"), include top-level "transferAction": "accept" or "return" based on the character’s personality and relationship (do not default to refusing). Omit when no transfer is pending.
+${pokeEnabled(chat.id) ? `Poke action: When a user double-taps your avatar, react naturally. When it fits the moment, you may also initiate a playful poke toward the user by adding top-level "pokeAction":{"type":"poke","suffix":"用户设置的后缀"} to the JSON. The suffix is optional; do not put the action in message text. Omit pokeAction when not appropriate.` : ''}
 ${reactionCandidates.length ? `\nReactable recent user messages (0-indexed):\n${reactionCandidates.map((message, index) => `${index}. ${message.type === 'image' ? '[Image]' : message.type === 'text-image' ? `[Text-Image] ${message.content}` : message.text || ''}`.slice(0, 160)).join('\n')}\nOnly when genuinely fitting (most turns need none), add "reactionTo" (index) and "reactionEmoji" (strictly one of: ${reactionChoices.join(' ')}) to a reply item.` : ''}${quoteCandidates.length ? `\nQuotable recent messages (0-indexed):\n${quoteCandidates.map((message, index) => `${index}. ${message.text || ''}`.slice(0, 120)).join('\n')}\nOnly when directly replying to a specific earlier line (most turns need none), add "replyTo" (index) to that reply item.` : ''}
 
 Output protocol: Return ONLY one valid raw JSON object—no Markdown fences, no extra text. Must contain "messages" array where each item has non-empty string "text". No fixed bubble limit—use as many natural bubbles as the moment calls for. Escape newlines inside strings; no trailing commas.
@@ -2504,6 +2524,18 @@ function requestReply(userText = '') {
         if (replies[index].type !== 'text-image' && replies[index].type !== 'transfer') maybePlayFullscreenEffect(replies[index].text)
         showReplyNotices(chat, [replies[index].text])
       if (index === replies.length - 1) void generateLongTermMemory(chat, history)
+        if (activeChat.value?.id === chatId) {
+          messages.value = [...history]
+          scrollMessages()
+        }
+      }
+      if (replies.pokeAction && pokeEnabled(chatId) && !pending.controller.signal.aborted) {
+        const suffix = (chatAppearance('pokeUserSuffix', chatId) || '的小脸蛋').trim()
+        const pokeText = `${chat.name || '角色'}拍了拍你${suffix ? `的${suffix.replace(/^的/, '')}` : ''}`
+        history.push({ from: 'them', type: 'poke', text: pokeText, time: currentTime(), timestamp: new Date().toISOString() })
+        adjustVisibleMessageCount(history.length - 1, history.length)
+        chatMessages.value[chatId] = [...history]
+        persistChatHistory()
         if (activeChat.value?.id === chatId) {
           messages.value = [...history]
           scrollMessages()
@@ -4625,6 +4657,31 @@ function dismissFriendRequest(request) {
 
           <!-- 分类四：互动与记录管理 -->
           <div v-else class="chat-settings-group reply-display-group">
+            <section v-if="!isGroupId(activeChat.id)" class="chat-setting-card">
+              <span class="chat-setting-icon ic-rose"><MessageCircle :size="19" :stroke-width="1.9" /></span>
+              <div class="chat-setting-copy">
+                <strong>拍一拍</strong>
+                <small>{{ pokeEnabled() ? '开启 · 双击角色头像拍一拍' : '关闭角色拍一拍互动' }}</small>
+              </div>
+              <button type="button" class="toggle-switch" :class="{ on: pokeEnabled() }" role="switch"
+                :aria-checked="pokeEnabled()" aria-label="拍一拍"
+                @click="setChatAppearance('pokeEnabled', pokeEnabled() ? 'off' : 'on')"><i /></button>
+            </section>
+            <template v-if="!isGroupId(activeChat.id) && pokeEnabled()">
+              <label class="chat-setting-card">
+                <span class="chat-setting-icon ic-peach"><UserRound :size="19" :stroke-width="1.9" /></span>
+                <span class="chat-setting-copy"><strong>拍角色后缀</strong><small>例如：小脑袋、肩膀</small></span>
+                <input class="poke-suffix-input" :value="chatAppearance('pokeCharacterSuffix') || '小脑袋'"
+                  aria-label="拍角色后缀" maxlength="40" @change="setPokeSuffix('pokeCharacterSuffix', $event)" />
+              </label>
+              <label class="chat-setting-card">
+                <span class="chat-setting-icon ic-indigo"><UserRound :size="19" :stroke-width="1.9" /></span>
+                <span class="chat-setting-copy"><strong>角色拍我后缀</strong><small>例如：小脸蛋、大屁股</small></span>
+                <input class="poke-suffix-input" :value="chatAppearance('pokeUserSuffix') || '小脸蛋'"
+                  aria-label="角色拍我后缀" maxlength="40" @change="setPokeSuffix('pokeUserSuffix', $event)" />
+              </label>
+            </template>
+
             <section class="chat-setting-card">
               <span class="chat-setting-icon ic-amber"><MessageSquareText :size="19" :stroke-width="1.9" /></span>
               <div class="chat-setting-copy"><strong>真人连发</strong><small>{{ chatAppearance('humanLikeReply') === 'on' ? '开启' : '关闭' }}，回复像真人连续发消息</small></div>
