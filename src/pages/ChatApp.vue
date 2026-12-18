@@ -1,6 +1,6 @@
 <script setup>
 import { computed, nextTick, onBeforeUnmount, onDeactivated, onMounted, ref, watch } from 'vue'
-import { Heart, Languages, MessageCircle, Plus, Trash2, UserRoundPlus, X, ChevronLeft, ChevronRight, Search, Check, ImageUp, MessageSquareText, Brain, Images, SlidersHorizontal, BookOpen, Activity, NotebookPen, CalendarClock, User, Pencil, Bell, UserRound, Users, Shapes, Palette, MapPin, Building2, Cookie, Cake, CalendarHeart, Globe, Clock } from 'lucide-vue-next'
+import { Heart, Languages, MessageCircle, Plus, Trash2, UserRoundPlus, X, ChevronLeft, ChevronRight, Search, Check, ImageUp, MessageSquareText, Brain, Images, SlidersHorizontal, BookOpen, Activity, NotebookPen, CalendarClock, User, Pencil, Bell, UserRound, Users, Shapes, Palette, MapPin, Building2, Cookie, Cake, CalendarHeart, Globe, Clock, Hand } from 'lucide-vue-next'
 import { PhMicrophone, PhImage, PhCamera, PhPlusCircle, PhPaperPlaneTilt, PhDownloadSimple, PhWarning, PhPencilSimple, PhBrain, PhImages, PhSlidersHorizontal, PhBookOpen, PhUserCircle, PhChatCircle, PhPalette, PhMapPin, PhBuildings, PhChatCircleDots, PhAddressBook, PhAperture, PhUser, PhCake, PhGlobe, PhClock } from '@phosphor-icons/vue'
 import { theme } from '@/stores/theme'
 import { HUMAN_LIKE_STYLE_PROMPT, HUMAN_LIKE_CHARACTER_PREFIX, HUMAN_LIKE_USER_PREFIX, wrapPersona } from '@/stores/humanLikeReply'
@@ -695,10 +695,13 @@ onBeforeUnmount(() => {
   if (sendAudioUrl) URL.revokeObjectURL(sendAudioUrl)
   if (receiveAudioUrl) URL.revokeObjectURL(receiveAudioUrl)
   recordingStream?.getTracks().forEach((track) => track.stop())
+  clearTimeout(patShakeTimer)
 })
 
 function isLastInRun(index) {
-  return index === messages.value.length - 1 || messages.value[index + 1].from !== messages.value[index].from
+  const current = messages.value[index]
+  const next = messages.value[index + 1]
+  return !next || next.from !== current?.from || next.type === 'pat' || current?.type === 'pat'
 }
 
 function messageTime(message) {
@@ -1264,6 +1267,15 @@ function timezonePromptBlock(chatId) {
 
 function openChatSettingEditor(type) {
   chatSettingEditor.value = type
+  if (type === 'pat') {
+    const id = activeChat.value?.id
+    patDraft.value = {
+      enabled: patEnabled(id),
+      userSuffix: patUserSuffix(id),
+      charSuffix: patCharSuffix(id),
+    }
+    return
+  }
   if (type === 'city-mapping') {
     const saved = characterChatSettings.value[activeChat.value?.id]?.cityMapping || {}
     cityDraft.value = {
@@ -1276,6 +1288,19 @@ function openChatSettingEditor(type) {
 }
 
 function saveChatSettingEditor() {
+  if (chatSettingEditor.value === 'pat') {
+    if (activeChat.value) {
+      characterChatSettings.value[activeChat.value.id] = {
+        ...characterChatSettings.value[activeChat.value.id],
+        patEnabled: Boolean(patDraft.value.enabled),
+        patUserSuffix: String(patDraft.value.userSuffix || '').trim().slice(0, 30),
+        patCharSuffix: String(patDraft.value.charSuffix || '').trim().slice(0, 30),
+      }
+      void saveValue('jyos_character_chat_settings', JSON.parse(JSON.stringify(characterChatSettings.value)))
+    }
+    chatSettingEditor.value = ''
+    return
+  }
   if (chatSettingEditor.value === 'timezone') {
     characterChatSettings.value[activeChat.value.id] = {
       ...characterChatSettings.value[activeChat.value.id],
@@ -1442,6 +1467,135 @@ function setPlanEnabled(enabled) {
     ...characterChatSettings.value[activeChat.value.id],
     planEnabled: Boolean(enabled),
   }
+}
+
+// 拍一拍设置与互动逻辑
+const patDraft = ref({ enabled: true, userSuffix: '', charSuffix: '' })
+const pattingMessageIndex = ref(-1)
+let lastAvatarTapTime = 0
+let lastAvatarTapIndex = -1
+let patShakeTimer = null
+
+function patEnabled(chatId = activeChat.value?.id) {
+  return characterChatSettings.value[chatId]?.patEnabled !== false
+}
+
+function setPatEnabled(enabled) {
+  if (!activeChat.value) return
+  characterChatSettings.value[activeChat.value.id] = {
+    ...characterChatSettings.value[activeChat.value.id],
+    patEnabled: Boolean(enabled),
+  }
+  void saveValue('jyos_character_chat_settings', JSON.parse(JSON.stringify(characterChatSettings.value)))
+}
+
+function patUserSuffix(chatId = activeChat.value?.id) {
+  return String(characterChatSettings.value[chatId]?.patUserSuffix || '').trim()
+}
+
+function patCharSuffix(chatId = activeChat.value?.id) {
+  return String(characterChatSettings.value[chatId]?.patCharSuffix || '').trim()
+}
+
+function normalizePatSuffix(raw, direction = 'char') {
+  let s = String(raw || '').trim()
+  if (!s) return ''
+  s = s.replace(/^(?:拍了拍|拍一拍)\s*/, '')
+  if (direction === 'char') {
+    s = s.replace(/^(?:我的|你的|我|你)/, '')
+  } else {
+    s = s.replace(/^(?:他的|她的|它的|TA的|ta的|他|她|TA|ta)/, '')
+  }
+  s = s.replace(/^的+/, '').trim()
+  return s.slice(0, 30)
+}
+
+function formatUserPatText(targetName, rawSuffix = '') {
+  const name = String(targetName || '对方').trim() || '对方'
+  const suffix = normalizePatSuffix(rawSuffix, 'user')
+  if (!suffix) return `你拍了拍「${name}」`
+  if (/^(?:并|然后|并且|接着|顺手|顺便|，|,|、)/.test(suffix)) return `你拍了拍「${name}」${suffix}`
+  return `你拍了拍「${name}」的${suffix}`
+}
+
+function formatCharPatText(actorName, rawSuffix = '') {
+  const name = String(actorName || '对方').trim() || '对方'
+  const suffix = normalizePatSuffix(rawSuffix, 'char')
+  if (!suffix) return `「${name}」拍了拍你`
+  if (/^(?:并|然后|并且|接着|顺手|顺便|，|,|、)/.test(suffix)) return `「${name}」拍了拍你${suffix}`
+  return `「${name}」拍了拍你的${suffix}`
+}
+
+function patSettingsSummary(chatId = activeChat.value?.id) {
+  if (!patEnabled(chatId)) return '已关闭 · 开启后可双击对方头像拍一拍'
+  const u = normalizePatSuffix(patUserSuffix(chatId), 'user')
+  const c = normalizePatSuffix(patCharSuffix(chatId), 'char')
+  if (!u && !c) return '已开启 · 双击对方头像拍一拍，点此自定义后缀'
+  const parts = []
+  if (u) parts.push(`我拍TA：${u}`)
+  if (c) parts.push(`TA拍我：${c}`)
+  return `已开启 · ${parts.join(' / ')}`
+}
+
+function patPromptBlock(chatId, characterName) {
+  if (!patEnabled(chatId)) return ''
+  const customCharSuffix = patCharSuffix(chatId)
+  const preview = formatCharPatText(characterName, customCharSuffix)
+  return `【拍一拍互动】
+本聊天已开启“拍一拍”功能：
+- 当上下文中出现“（拍一拍动作：你拍了拍……）”时，代表用户刚刚双击你的头像拍了拍你，请结合角色性格与当下氛围自然回应。
+- 你也可以在合适的时候主动拍一拍用户：只要在返回的 JSON 的 messages 数组中加入一条 type 为 "pat" 的消息即可，格式：{"type":"pat"}（或附带简短动作后缀字段 {"type":"pat","suffix":"小脑袋"}）。${customCharSuffix ? `用户已为你设置了固定拍一拍后缀，界面会直接显示为「${preview}」，你只需输出 {"type":"pat"} 即可。` : '若省略 suffix，界面会显示为「拍了拍你」；若填写简短 suffix，界面会显示为「拍了拍你的<suffix>」。'}
+- 可以将 {"type":"pat"} 与普通文字消息放在同一个 messages 数组里一起返回，例如：{"messages":[{"type":"pat"},{"text":"发什么呆呢"}]}。
+- 请保持克制：只在撒娇、调侃、轻哄、提醒、回应对方拍一拍等自然贴合的瞬间偶尔使用，不要每轮都拍。`
+}
+
+function onCharacterAvatarTap(messageIndex, event) {
+  if (!activeChat.value || isGroupId(activeChat.value.id) || multiDeleteMode.value) return
+  if (!patEnabled(activeChat.value.id)) return
+  event?.stopPropagation?.()
+  const now = Date.now()
+  if (lastAvatarTapIndex === messageIndex && now - lastAvatarTapTime <= 360) {
+    lastAvatarTapTime = 0
+    lastAvatarTapIndex = -1
+    triggerUserPat(messageIndex)
+  } else {
+    lastAvatarTapTime = now
+    lastAvatarTapIndex = messageIndex
+  }
+}
+
+function triggerUserPat(messageIndex) {
+  const chat = activeChat.value
+  if (!chat || isGroupId(chat.id) || !patEnabled(chat.id)) return
+  pattingMessageIndex.value = messageIndex
+  clearTimeout(patShakeTimer)
+  patShakeTimer = setTimeout(() => {
+    pattingMessageIndex.value = -1
+  }, 460)
+  if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
+    try { navigator.vibrate(15) } catch {}
+  }
+  const chatId = chat.id
+  const patText = formatUserPatText(chatDisplayName(chat), patUserSuffix(chatId))
+  olderMessagesPromptVisible.value = false
+  playSound('send')
+  const history = [...(chatMessages.value[chatId] || messages.value)]
+  const previousLength = history.length
+  history.push({
+    from: 'me',
+    type: 'pat',
+    text: patText,
+    time: currentTime(),
+    timestamp: new Date().toISOString(),
+  })
+  adjustVisibleMessageCount(previousLength, history.length)
+  chatMessages.value[chatId] = history
+  persistChatHistory()
+  markUserChatActivity(chatId)
+  replyError.value = ''
+  messages.value = history
+  scrollMessages()
+  if (replyImmediately.value) requestReply()
 }
 
 // 当前聊天绑定的世界书 id。没有设置过绑定时，默认使用全部世界书，保持与旧版本一致。
@@ -1707,7 +1861,7 @@ function parseReplyMessages(raw) {
       if (typeof value === 'string') value = JSON.parse(value)
       if (value && typeof value.messages === 'string') value.messages = JSON.parse(value.messages)
       const items = Array.isArray(value) ? value : value?.messages
-      if (!Array.isArray(items) || !items.some(item => typeof item === 'string' ? item.trim() : typeof item?.text === 'string' && item.text.trim())) continue
+      if (!Array.isArray(items) || !items.some(item => typeof item === 'string' ? item.trim() : item?.type === 'pat' || (typeof item?.text === 'string' && item.text.trim()))) continue
       parsed = value
       break
     } catch {
@@ -1720,7 +1874,7 @@ function parseReplyMessages(raw) {
   const items = Array.isArray(parsed) ? parsed : parsed.messages
   const transferAction = parsed && !Array.isArray(parsed) && (parsed.transferAction === 'accept' || parsed.transferAction === 'return') ? parsed.transferAction : null
   if (!Array.isArray(items)) throw new Error('角色没有返回有效的消息列表，请重试。')
-  let replies = items.map((item) => typeof item === 'string' ? { text: item } : item).filter((item) => typeof item?.text === 'string' && item.text.trim()).map((item) => { const isDocument = item.type === 'file' && typeof item.content === 'string' && item.content.trim(); const safeName = typeof item.fileName === 'string' ? item.fileName.trim().replace(/[\\\\/:*?"<>|\u0000-\u001f]/g, '_').slice(0, 100) : ''; return ({ text: item.text.trim(), translation: typeof item.translation === 'string' ? item.translation.trim().slice(0, 12000) : '', type: isDocument ? 'file' : ['text-image', 'transfer', 'voice'].includes(item.type) ? item.type : 'text', fileName: safeName || '角色文档.txt', content: typeof item.content === 'string' ? item.content.trim().slice(0, isDocument ? 50000 : 1000) : '', amount: Number(item.amount) > 0 ? Number(item.amount) : null, voiceDescription: typeof item.voiceDescription === 'string' ? item.voiceDescription.trim().slice(0, 240) : '', feeling: typeof item.feeling === 'string' ? item.feeling.trim().slice(0, 700) : '', replyTo: Number.isInteger(item.replyTo) && item.replyTo >= 0 ? item.replyTo : null, reactionTo: Number.isInteger(item.reactionTo) && item.reactionTo >= 0 ? item.reactionTo : null, reactionEmoji: normalizeReaction(item.reactionEmoji), status: normalizeStatus(item.status)}) })
+  let replies = items.map((item) => typeof item === 'string' ? { text: item } : item).filter((item) => item?.type === 'pat' || (typeof item?.text === 'string' && item.text.trim())).map((item) => { const isPat = item.type === 'pat'; const isDocument = !isPat && item.type === 'file' && typeof item.content === 'string' && item.content.trim(); const safeName = typeof item.fileName === 'string' ? item.fileName.trim().replace(/[\\\\/:*?"<>|\u0000-\u001f]/g, '_').slice(0, 100) : ''; return ({ text: isPat ? (typeof item.text === 'string' && item.text.trim() ? item.text.trim() : '拍了拍你') : item.text.trim(), patSuffix: isPat && typeof item.suffix === 'string' ? item.suffix.trim().slice(0, 30) : '', translation: typeof item.translation === 'string' ? item.translation.trim().slice(0, 12000) : '', type: isPat ? 'pat' : isDocument ? 'file' : ['text-image', 'transfer', 'voice'].includes(item.type) ? item.type : 'text', fileName: safeName || '角色文档.txt', content: typeof item.content === 'string' ? item.content.trim().slice(0, isDocument ? 50000 : 1000) : '', amount: Number(item.amount) > 0 ? Number(item.amount) : null, voiceDescription: typeof item.voiceDescription === 'string' ? item.voiceDescription.trim().slice(0, 240) : '', feeling: typeof item.feeling === 'string' ? item.feeling.trim().slice(0, 700) : '', replyTo: Number.isInteger(item.replyTo) && item.replyTo >= 0 ? item.replyTo : null, reactionTo: Number.isInteger(item.reactionTo) && item.reactionTo >= 0 ? item.reactionTo : null, reactionEmoji: normalizeReaction(item.reactionEmoji), status: normalizeStatus(item.status)}) })
   replies = splitSentenceReplies(replies)
   if (!replies.length) throw new Error('角色暂时没有生成回复，请重试。')
   if (typeof parsed.feeling === 'string' && parsed.feeling.trim()) replies[0].feeling = parsed.feeling.trim().slice(0, 700)
@@ -1822,12 +1976,13 @@ async function requestCharacterReply(chat, history, controller, previousStatus =
     ...(isLongDistanceOn(characterChatSettings.value[chat.id]) ? [LONG_DISTANCE_PROMPT] : []),
     ...(timezonePromptBlock(chat.id) ? [timezonePromptBlock(chat.id)] : []),
     ...cityMappingPrompts(characterChatSettings.value[chat.id]?.cityMapping),
+    ...(patEnabled(chat.id) ? [patPromptBlock(chat.id, characterName)] : []),
     `【我方转账处理】若上下文显示用户有一笔“等待对方收款”的转账，你必须在 JSON 顶层给出 transferAction："accept"（收下）或 "return"（退还），根据角色性格和当下关系自主决定，不要默认拒绝。没有待处理转账时不要输出该字段。
 ${reactionCandidates.length ? `\n【可反应的消息】用户最近发送的消息，编号从 0 开始：\n${reactionCandidates.map((message, index) => `${index}. ${message.type === 'image' ? '[图片]' : message.type === 'text-image' ? `[文字图] ${message.content}` : message.text || ''}`.slice(0, 160)).join('\n')}\n如果某条消息值得你点一个反应（大多数回复不需要），在该条回复对象里加 reactionTo（上面的编号）和 reactionEmoji（只能从 ${reactionChoices.join(' ')} 中选一个）。不需要时不要输出这两个字段。` : ''}${quoteCandidates.length ? `\n【可引用的消息】如果你的某条回复是针对用户之前某句话的直接回应，可以在该条回复对象里加 replyTo（下面的编号），让界面引用那句话；大多数回复不需要引用。\n${quoteCandidates.map((message, index) => `${index}. ${message.text || ''}`.slice(0, 120)).join('\n')}` : ''}
 
-【应用输出协议】只返回一个合法 JSON 对象，不输出代码围栏或其他文字。必须包含 messages 数组，每项必须有非空字符串 text；其他消息字段按已启用规则保留。示例：{"messages":[{"text":"角色回复"}]}。字符串中的换行须转义，不使用尾随逗号。`,
+【应用输出协议】只返回一个合法 JSON 对象，不输出代码围栏或其他文字。必须包含 messages 数组，每项必须有非空字符串 text（type 为 "pat" 的拍一拍项可省略 text）；其他消息字段按已启用规则保留。示例：{"messages":[{"text":"角色回复"}]}。字符串中的换行须转义，不使用尾随逗号。`,
     ...(chatTranslationEnabled(chat.id) && isNonChineseReplyLanguage(character?.language) ? [`【译文输出规则】
-本聊天已开启译文，角色的回复语言不是中文。每个 messages 对象都必须同时包含 text 和 translation 两个字段，缺一不可。
+本聊天已开启译文，角色的回复语言不是中文。每个普通文字 messages 对象都必须同时包含 text 和 translation 两个字段，缺一不可（type 为 "pat" 的拍一拍项不需要 translation）。
 - text：角色此刻说的原文，保持原文语言。
 - translation：该条 text 的自然、准确的普通话简体中文译文，保留角色语气。只放译文，不重复原文，不加解释。
 - 句号对齐：如果 text 里有多个句子（用句号“。”分隔），translation 必须用同样数量的句号分隔，并且每一句译文对应原文的同一句。原文有几个句号，译文就有几个句号。
@@ -2240,6 +2395,7 @@ function confirmForwardPicks() {
 // 只取勾选的消息，按聊天里的先后顺序拼成记录
 // 群聊请求用：把一条消息转成发给模型的文字。图片、转账、文字图等类型转成一句说明。单聊仍用 requestReply 里的写法。
 function messageRequestText(message, userName = '用户') {
+  if (message.type === 'pat') return `（拍一拍动作：${message.text}）`
   if (message.type === 'image') return message.text || '用户发送了一张图片。'
   if (message.type === 'text-image') return `（发送文字图：${message.content}）`
   if (message.type === 'transfer') return `（发起转账：${message.amount}元；状态：${message.transferStatus || '待处理'}）`
@@ -2386,14 +2542,15 @@ function requestReply(userText = '') {
   const requestMessages = [...(retainedChatMemory.value[chatId] || []), ...history].filter((message) => message.type !== 'system-instruction').slice(-memoryLimit)
   const rememberedImages = new Set([...requestMessages].filter((message) => message.type === 'image').slice(-imageMemoryLimit(chatId)))
   const latestTurnStart = history.findLastIndex((message) => message.from === 'them') + 1
-  const reactionCandidates = history.slice(latestTurnStart).filter((message) => message.from === 'me')
+  const reactionCandidates = history.slice(latestTurnStart).filter((message) => message.from === 'me' && message.type !== 'pat')
   // Limit quote choices to recent user messages; use this exact list for prompt and resolution.
-  const quoteCandidates = history.filter((message) => message.from === 'me').slice(-12)
+  const quoteCandidates = history.filter((message) => message.from === 'me' && message.type !== 'pat').slice(-12)
   const previousStatus = [...history].reverse().find((message) => message.from === 'them' && message.status)?.status || null
   const historyForRequest = requestMessages.map((message) => ({
     role: message.from === 'me' ? 'user' : 'assistant',
     content: message.type === 'image' && rememberedImages.has(message)
       ? [{ type: 'text', text: message.text || '用户发送了一张图片。' }, { type: 'image_url', image_url: { url: message.imageData, detail: selectedImageQuality(chatId).detail } }]
+      : message.type === 'pat' ? `（拍一拍动作：${message.text}）`
       : message.type === 'forward' ? `（用户转发了${message.fromName}与其他人的聊天记录，内容如下，仅供你了解这些事，不要当成你自己说过的话）：\n${message.transcript}` :
       message.type === 'text-image' ? `（发送文字图：${message.content}）` : message.type === 'file' ? `（发送文件：${message.fileName || '角色文档.txt'}；内容：${message.content}）` : message.type === 'transfer' ? `（发起转账：${message.amount}元；状态：${message.transferStatus || '待处理'}）` : message.type === 'voice' ? `（语音消息${message.transcript ? `；识别文字：${message.transcript}` : '；无识别文字'}）` : message.text
   }))
@@ -2418,39 +2575,51 @@ function requestReply(userText = '') {
           persistChatHistory()
         }
       }
+      const deliveredTexts = []
       for (let index = 0; index < replies.length; index += 1) {
-        await wait(replyDelay(replies[index].text, index))
+        const replyItem = replies[index]
+        if (replyItem.type === 'pat' && !patEnabled(chatId)) continue
+        await wait(replyDelay(replyItem.text, index))
         if (pending.controller.signal.aborted) return
-        const quotedMessage = replies[index].replyTo === null ? null : quoteCandidates[replies[index].replyTo] || null
-        const reactionTarget = replies[index].reactionEmoji && replies[index].reactionTo !== null ? reactionCandidates[replies[index].reactionTo] : null
+        const quotedMessage = replyItem.replyTo === null ? null : quoteCandidates[replyItem.replyTo] || null
+        const reactionTarget = replyItem.reactionEmoji && replyItem.reactionTo !== null ? reactionCandidates[replyItem.reactionTo] : null
         // 译文已由主请求一并返回，这里不再发起额外的翻译调用
-        const translation = replies[index].type === 'text' && chatTranslationEnabled(chatId) ? (replies[index].translation || '') : ''
-        const statusTranslation = replies[index].status?.zh || null
+        const translation = replyItem.type === 'text' && chatTranslationEnabled(chatId) ? (replyItem.translation || '') : ''
+        const statusTranslation = replyItem.status?.zh || null
         if (pending.controller.signal.aborted) return
         if (reactionTarget) {
-          reactionTarget.reaction = replies[index].reactionEmoji
+          reactionTarget.reaction = replyItem.reactionEmoji
           const targetTimestamp = reactionTarget.timestamp
           const storedTarget = history.find((message) => message.timestamp === targetTimestamp)
-          if (storedTarget) storedTarget.reaction = replies[index].reactionEmoji
+          if (storedTarget) storedTarget.reaction = replyItem.reactionEmoji
           const retainedTarget = (retainedChatMemory.value[chatId] || []).find((message) => message.timestamp === targetTimestamp)
-          if (retainedTarget) retainedTarget.reaction = replies[index].reactionEmoji
+          if (retainedTarget) retainedTarget.reaction = replyItem.reactionEmoji
         }
-        history.push({ from: 'them', text: replies[index].text, ...(translation ? { translation } : {}), ...(replies[index].type !== 'text' ? { type: replies[index].type, content: replies[index].content, ...(replies[index].type === 'file' ? { fileName: replies[index].fileName } : {}), amount: replies[index].amount, transferStatus: replies[index].type === 'transfer' ? '待处理' : undefined } : {}), ...(replies[index].type === 'voice' ? { voiceDescription: replies[index].voiceDescription, transcript: replies[index].text } : {}), time: currentTime(), timestamp: new Date().toISOString(), ...(replies[index].status && index === replies.length - 1 ? { status: replies[index].status, ...(statusTranslation ? { statusTranslation } : {}) } : {}), ...(quotedMessage ? { replyTo: { from: quotedMessage.from, text: quotedMessage.text } } : {}) })
+        const isPatReply = replyItem.type === 'pat'
+        const displayText = isPatReply
+          ? formatCharPatText(chatDisplayName(chat), patCharSuffix(chatId) || replyItem.patSuffix)
+          : replyItem.text
+        deliveredTexts.push(displayText)
+        if (isPatReply) {
+          history.push({ from: 'them', type: 'pat', text: displayText, time: currentTime(), timestamp: new Date().toISOString(), ...(replyItem.status && index === replies.length - 1 ? { status: replyItem.status, ...(statusTranslation ? { statusTranslation } : {}) } : {}) })
+        } else {
+          history.push({ from: 'them', text: displayText, ...(translation ? { translation } : {}), ...(replyItem.type !== 'text' ? { type: replyItem.type, content: replyItem.content, ...(replyItem.type === 'file' ? { fileName: replyItem.fileName } : {}), amount: replyItem.amount, transferStatus: replyItem.type === 'transfer' ? '待处理' : undefined } : {}), ...(replyItem.type === 'voice' ? { voiceDescription: replyItem.voiceDescription, transcript: replyItem.text } : {}), time: currentTime(), timestamp: new Date().toISOString(), ...(replyItem.status && index === replies.length - 1 ? { status: replyItem.status, ...(statusTranslation ? { statusTranslation } : {}) } : {}), ...(quotedMessage ? { replyTo: { from: quotedMessage.from, text: quotedMessage.text } } : {}) })
+        }
         adjustVisibleMessageCount(history.length - 1, history.length)
         playSound('receive')
         chatMessages.value[chatId] = [...history]
         markUnread(chatId)
         persistChatHistory()
-        if (replies[index].type !== 'text-image' && replies[index].type !== 'transfer') maybePlayFullscreenEffect(replies[index].text)
-        showReplyNotices(chat, [replies[index].text])
-      if (index === replies.length - 1) void generateLongTermMemory(chat, history)
+        if (!isPatReply && replyItem.type !== 'text-image' && replyItem.type !== 'transfer') maybePlayFullscreenEffect(displayText)
+        showReplyNotices(chat, [displayText])
+        if (index === replies.length - 1) void generateLongTermMemory(chat, history)
         if (activeChat.value?.id === chatId) {
           messages.value = [...history]
           scrollMessages()
         }
       }
-      if (!pending.controller.signal.aborted) {
-        markChatReplyCompleted(chatId, replies.map((r) => r.text))
+      if (!pending.controller.signal.aborted && deliveredTexts.length) {
+        markChatReplyCompleted(chatId, deliveredTexts)
       }
     })
     .catch((error) => {
@@ -4085,8 +4254,11 @@ function dismissFriendRequest(request) {
             <button v-if="visibleMessageOffset > 0 && olderMessagesPromptVisible" class="load-older-messages" @click="loadOlderMessages">加载更早的消息（{{ visibleMessageOffset }} 条）</button>
             <template v-for="(message, index) in visibleMessages" :key="visibleMessageOffset + index">
             <div v-if="shouldShowTimestamp(index)" class="chat-time-divider">{{ messageTime(message) }}</div>
-            <div class="message-row" :class="[message.from, { 'has-tail': isLastInRun(visibleMessageOffset + index), 'message-selected': selectedMessages.includes(visibleMessageOffset + index) }]" @pointerdown="!multiDeleteMode && startMessagePress(visibleMessageOffset + index, $event)" @pointerup="cancelMessagePress" @pointerleave="cancelMessagePress" @pointercancel="cancelMessagePress" @contextmenu.prevent="openMessageMenu(visibleMessageOffset + index, $event)" @click.capture="handleMessageSelectionClick(visibleMessageOffset + index, $event)" @click="suppressMessageClick($event)">
-              <span v-if="message.from === 'them'" class="tiny-avatar" :class="{ 'avatar-placeholder': !theirAvatarOf(message) }" :style="{'--avatar-color': speakerOf(message).color}"><img v-if="theirAvatarOf(message)" :src="theirAvatarOf(message)" alt=""/><span v-else></span></span>
+            <div v-if="message.type === 'pat'" class="pat-notice-row" :class="{ 'message-selected': selectedMessages.includes(visibleMessageOffset + index) }" @pointerdown="!multiDeleteMode && startMessagePress(visibleMessageOffset + index, $event)" @pointerup="cancelMessagePress" @pointerleave="cancelMessagePress" @pointercancel="cancelMessagePress" @contextmenu.prevent="openMessageMenu(visibleMessageOffset + index, $event)" @click.capture="handleMessageSelectionClick(visibleMessageOffset + index, $event)" @click="suppressMessageClick($event)">
+              <span class="pat-notice-text">{{ message.text }}</span>
+            </div>
+            <div v-else class="message-row" :class="[message.from, { 'has-tail': isLastInRun(visibleMessageOffset + index), 'message-selected': selectedMessages.includes(visibleMessageOffset + index) }]" @pointerdown="!multiDeleteMode && startMessagePress(visibleMessageOffset + index, $event)" @pointerup="cancelMessagePress" @pointerleave="cancelMessagePress" @pointercancel="cancelMessagePress" @contextmenu.prevent="openMessageMenu(visibleMessageOffset + index, $event)" @click.capture="handleMessageSelectionClick(visibleMessageOffset + index, $event)" @click="suppressMessageClick($event)">
+              <span v-if="message.from === 'them'" class="tiny-avatar" :class="{ 'avatar-placeholder': !theirAvatarOf(message), 'pat-ready': !isGroupId(activeChat.id) && patEnabled(), 'is-patting': pattingMessageIndex === visibleMessageOffset + index }" :style="{'--avatar-color': speakerOf(message).color}" :title="!isGroupId(activeChat.id) && patEnabled() ? '双击拍一拍' : undefined" @pointerdown="!multiDeleteMode && !isGroupId(activeChat.id) && patEnabled() && $event.stopPropagation()" @click="onCharacterAvatarTap(visibleMessageOffset + index, $event)"><img v-if="theirAvatarOf(message)" :src="theirAvatarOf(message)" alt=""/><span v-else></span></span>
               <span v-else class="tiny-avatar user-tiny-avatar"><img v-if="myAvatarSrc" :src="myAvatarSrc" alt="我的头像"/><span v-else></span></span>
               <div class="message-content-stack"><span v-if="isGroupId(activeChat.id) && message.from === 'them' && message.speaker" class="group-speaker-name">{{ message.speaker }}</span><div class="message-bubble-wrap"><template v-if="message.type === 'forward'"><div class="forward-card" :aria-label="`转发的聊天记录，来自${message.fromName}`"><span class="forward-card-head"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 5l6 6-6 6"/><path d="M4 11h11a5 5 0 0 1 5 5v3"/></svg>聊天记录</span><strong>来自 {{ message.fromName }}</strong><small>{{ (message.transcript || '').split('\n').length }} 条消息</small></div></template><template v-else-if="message.type === 'text-image'"><button type="button" class="text-image-card" :aria-label="`打开来自${message.from === 'me' ? '我' : speakerOf(message).name}的文字图`" @click.stop="polaroidPreview = { content: message.content, from: message.from }"><span class="text-image-body">{{ message.content }}</span></button></template>            <template v-else-if="message.type === 'system-instruction'"><div class="system-instruction-note"><span>系统指令</span>{{ message.content }}</div></template><template v-else-if="message.type === 'file'"><button type="button" class="document-file-card" @click.stop="documentPreview = message"><span class="document-file-icon">W</span><span class="document-file-copy"><strong>{{ message.fileName || '角色文档.txt' }}</strong><small>{{ message.content?.length || 0 }} 字符 · 点击查看</small></span><span class="document-file-arrow">›</span></button></template><template v-else-if="message.type === 'transfer'"><button type="button" class="transfer-card" :disabled="message.from === 'me'" @click.stop="message.from === 'them' && (transferActionDialog = visibleMessageOffset + index)"><span class="transfer-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M14.5 9.2c-.3-.9-1.2-1.5-2.5-1.5-1.5 0-2.6.8-2.6 1.9 0 2.6 5.2 1.3 5.2 3.9 0 1.1-1.1 1.9-2.6 1.9-1.3 0-2.3-.6-2.6-1.6M12 6.5v1.3M12 16.2v1.3"/></svg></span><span class="transfer-copy"><strong>{{ message.from === 'me' ? '我的转账' : '转账' }}</strong><b>¥{{ Number(message.amount).toFixed(2) }}</b><small>{{ message.transferStatus || (message.from === 'me' ? '等待对方收款' : '待处理') }}</small></span></button></template><template v-else-if="message.type === 'voice'"><div class="voice-bubble" :class="{ 'voice-bubble-outgoing': message.from === 'me', 'voice-bubble-playable': message.from === 'me' && (message.audioData || message.audioUrl) }" @click.stop="message.from === 'me' && playVoiceMessage(message, visibleMessageOffset + index)"><div class="voice-message-card"><button type="button" class="voice-play-button" :aria-label="message.from === 'me' ? '播放我的语音' : '语音条'" :disabled="message.from === 'me' && !message.audioData && !message.audioUrl" @click.stop="playVoiceMessage(message, visibleMessageOffset + index)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg></button><span class="voice-wave" :class="{ playing: playingVoiceIndex === visibleMessageOffset + index }" :style="{ '--voice-progress': `${playingVoiceIndex === visibleMessageOffset + index ? voiceProgress * 100 : 0}%` }" aria-hidden="true"><i v-for="bar in 18" :key="bar" :style="{ '--bar-height': `${8 + ((bar * 13) % 17)}px` }" /></span></div><Transition name="voice-transcript-expand"><p v-if="(message.from === 'me' && message.transcript) || (message.from === 'them' && expandedVoiceTranscript === visibleMessageOffset + index && message.transcript)" class="voice-transcript">{{ message.transcript }}<span v-if="message.from === 'them' && message.voiceDescription" class="voice-description">{{ message.voiceDescription.startsWith('（') ? message.voiceDescription : `（${message.voiceDescription}）` }}</span></p></Transition></div><p v-if="message.from === 'me' && message.voiceImpression" class="voice-impression">声音印象：{{ message.voiceImpression }}</p></template><template v-else-if="message.type === 'image'"><button type="button" class="image-message-card" @click.stop="imagePreview = message.imageData"><img :src="message.imageData" alt="用户发送的图片" /></button></template><template v-else><div class="message-bubble"><div v-if="message.replyTo" class="quoted-message"><strong>{{ message.replyTo.from === 'me' ? '我' : activeChat.name }}</strong><span>{{ message.replyTo.text }}</span></div><span class="message-text">{{ message.text }}</span><span v-if="message.translation" class="message-translation-inside" @click.stop="toggleMessageTranslation(message)">{{ message.translationVisible ? message.translation : '查看译文' }}</span><span v-if="normalizeReaction(message.reaction)" class="message-reaction" :class="{ 'character-reaction': message.from === 'them' }" :aria-label="`反应：${normalizeReaction(message.reaction)}`">{{ normalizeReaction(message.reaction) }}</span></div></template></div>
                 <time v-if="isLastInRun(index)" class="message-timestamp" :class="message.from">{{ messageTime(message) }}</time>
@@ -4282,6 +4454,11 @@ function dismissFriendRequest(request) {
             <div class="chat-setting-copy"><strong>自动更新角色状态</strong><small>按间隔让角色更新一条简短状态（10 字内），显示在对话标题下方。</small><select class="auto-status-interval" :value="autoStatusIntervalMinutes()" :disabled="!autoStatusEnabled()" aria-label="状态更新间隔" @change="setAutoStatusIntervalMinutes($event.target.value)"><option :value="30">每 30 分钟</option><option :value="60">每 1 小时</option><option :value="180">每 3 小时</option><option :value="360">每 6 小时</option></select></div>
             <button type="button" class="toggle-switch" :class="{ on: autoStatusEnabled() }" role="switch" :aria-checked="autoStatusEnabled()" aria-label="自动更新角色状态" @click="setAutoStatusEnabled(!autoStatusEnabled())"><i /></button>
           </section>
+          <section v-if="!isGroupId(activeChat.id)" class="chat-setting-card pat-setting-card" role="button" tabindex="0" @click="openChatSettingEditor('pat')" @keydown.enter="openChatSettingEditor('pat')" @keydown.space.prevent="openChatSettingEditor('pat')">
+            <span class="chat-setting-icon pat-icon"><Hand :size="18" :stroke-width="1.8" /></span>
+            <div class="chat-setting-copy"><strong>拍一拍</strong><small>{{ patSettingsSummary() }}</small></div>
+            <button type="button" class="toggle-switch" :class="{ on: patEnabled() }" role="switch" :aria-checked="patEnabled()" aria-label="拍一拍开关" @click.stop="setPatEnabled(!patEnabled())"><i /></button>
+          </section>
           </div>
           <div class="chat-settings-group chat-settings-history-group">
           <section class="chat-setting-card history-setting-card">
@@ -4303,8 +4480,8 @@ function dismissFriendRequest(request) {
     </section>
     <div v-if="chatSettingEditor" class="chat-setting-editor-overlay" role="presentation" @click.self="chatSettingEditor = ''">
       <form class="chat-setting-editor-card" role="dialog" aria-modal="true" @submit.prevent="saveChatSettingEditor">
-        <span class="dialog-glyph" aria-hidden="true"><PhGlobe v-if="chatSettingEditor === 'timezone'" weight="bold" :size="26" /><PhCake v-else-if="chatSettingEditor === 'character-dynamic-birthday' || chatSettingEditor === 'user-dynamic-birthday'" weight="bold" :size="26" /><PhPencilSimple v-else-if="chatSettingEditor === 'remark'" weight="bold" :size="26" /><PhBrain v-else-if="chatSettingEditor === 'memory'" weight="bold" :size="26" /><PhImages v-else-if="chatSettingEditor === 'images'" weight="bold" :size="26" /><PhUserCircle v-else-if="chatSettingEditor === 'avatar-shape'" weight="bold" :size="26" /><PhChatCircle v-else-if="chatSettingEditor === 'bubble-style' || chatSettingEditor === 'human-like-reply'" weight="bold" :size="26" /><PhPalette v-else-if="chatSettingEditor === 'bubble-color'" weight="bold" :size="26" /><PhMapPin v-else-if="chatSettingEditor === 'long-distance'" weight="bold" :size="26" /><PhBuildings v-else-if="chatSettingEditor === 'city-mapping'" weight="bold" :size="26" /><PhSlidersHorizontal v-else weight="bold" :size="26" /></span>
-        <h3>{{ chatSettingEditor === 'timezone' ? '地区与时区设置' : chatSettingEditor === 'character-dynamic-birthday' ? '角色动态生日' : chatSettingEditor === 'user-dynamic-birthday' ? '我的动态生日' : (chatChoiceConfig[chatSettingEditor]?.title || (chatSettingEditor === 'remark' ? '聊天备注' : chatSettingEditor === 'memory' ? '角色短期记忆' : chatSettingEditor === 'images' ? '图片消息记忆' : chatSettingEditor === 'city-mapping' ? '虚拟城市与真实城市' : '图片传输画质')) }}</h3>
+        <span class="dialog-glyph" aria-hidden="true"><Hand v-if="chatSettingEditor === 'pat'" :size="24" :stroke-width="2" /><PhGlobe v-else-if="chatSettingEditor === 'timezone'" weight="bold" :size="26" /><PhCake v-else-if="chatSettingEditor === 'character-dynamic-birthday' || chatSettingEditor === 'user-dynamic-birthday'" weight="bold" :size="26" /><PhPencilSimple v-else-if="chatSettingEditor === 'remark'" weight="bold" :size="26" /><PhBrain v-else-if="chatSettingEditor === 'memory'" weight="bold" :size="26" /><PhImages v-else-if="chatSettingEditor === 'images'" weight="bold" :size="26" /><PhUserCircle v-else-if="chatSettingEditor === 'avatar-shape'" weight="bold" :size="26" /><PhChatCircle v-else-if="chatSettingEditor === 'bubble-style' || chatSettingEditor === 'human-like-reply'" weight="bold" :size="26" /><PhPalette v-else-if="chatSettingEditor === 'bubble-color'" weight="bold" :size="26" /><PhMapPin v-else-if="chatSettingEditor === 'long-distance'" weight="bold" :size="26" /><PhBuildings v-else-if="chatSettingEditor === 'city-mapping'" weight="bold" :size="26" /><PhSlidersHorizontal v-else weight="bold" :size="26" /></span>
+        <h3>{{ chatSettingEditor === 'pat' ? '拍一拍设置' : chatSettingEditor === 'timezone' ? '地区与时区设置' : chatSettingEditor === 'character-dynamic-birthday' ? '角色动态生日' : chatSettingEditor === 'user-dynamic-birthday' ? '我的动态生日' : (chatChoiceConfig[chatSettingEditor]?.title || (chatSettingEditor === 'remark' ? '聊天备注' : chatSettingEditor === 'memory' ? '角色短期记忆' : chatSettingEditor === 'images' ? '图片消息记忆' : chatSettingEditor === 'city-mapping' ? '虚拟城市与真实城市' : '图片传输画质')) }}</h3>
         <template v-if="chatSettingEditor === 'timezone'">
           <div class="timezone-editor">
             <!-- 双方时差对比卡片 -->
@@ -4482,6 +4659,28 @@ function dismissFriendRequest(request) {
             <label class="chat-setting-editor-field"><span>真实城市</span><input v-model="cityDraft.character.real" type="text" maxlength="40" placeholder="例如：成都" /></label>
           </fieldset>
           <p class="city-mapping-hint">虚拟城市和真实城市都可以不填。只填真实城市时，就按真实城市写。两项都填时，虚拟城市会参照这个真实城市的气候、地理和生活方式来写。</p>
+          <footer><button type="button" @click="chatSettingEditor = ''">取消</button><button type="submit">保存</button></footer>
+        </template>
+        <template v-else-if="chatSettingEditor === 'pat'">
+          <div class="pat-editor">
+            <div class="dynamic-birthday-switch-row">
+              <div class="switch-row-text">
+                <strong>开启拍一拍</strong>
+                <p>在聊天中双击对方头像即可拍一拍，角色也会在合适的时候主动拍一拍你。</p>
+              </div>
+              <button type="button" class="toggle-switch" :class="{ on: patDraft.enabled }" role="switch" :aria-checked="patDraft.enabled" @click="patDraft.enabled = !patDraft.enabled"><i /></button>
+            </div>
+            <label class="chat-setting-editor-field">
+              <span>我拍 TA 的后缀</span>
+              <input v-model="patDraft.userSuffix" type="text" maxlength="30" placeholder="例如：小脸蛋、狗头、肩膀（留空则无后缀）" />
+              <small class="pat-preview">预览：{{ formatUserPatText(chatDisplayName(activeChat), patDraft.userSuffix) }}</small>
+            </label>
+            <label class="chat-setting-editor-field">
+              <span>TA 拍我的后缀</span>
+              <input v-model="patDraft.charSuffix" type="text" maxlength="30" placeholder="例如：小脸蛋、大屁股、小脑袋（留空则无后缀）" />
+              <small class="pat-preview">预览：{{ formatCharPatText(chatDisplayName(activeChat), patDraft.charSuffix) }}</small>
+            </label>
+          </div>
           <footer><button type="button" @click="chatSettingEditor = ''">取消</button><button type="submit">保存</button></footer>
         </template>
         <template v-else-if="chatSettingEditor === 'remark' || chatSettingEditor === 'memory' || chatSettingEditor === 'images'">
@@ -7440,5 +7639,73 @@ function dismissFriendRequest(request) {
 .model-flavor-dialog footer button:active {
   background: rgba(0, 0, 0, 0.11);
   transform: scale(0.99);
+}
+
+/* 拍一拍系统提示与头像轻晃动效 */
+.pat-notice-row {
+  width: 100%;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  margin: 6px 0 14px;
+  padding: 2px 16px;
+  box-sizing: border-box;
+  border-radius: 12px;
+  transition: background-color 0.16s ease;
+}
+.pat-notice-row.message-selected {
+  background: rgba(53, 169, 237, 0.12);
+}
+.pat-notice-text {
+  display: inline-block;
+  max-width: 86%;
+  padding: 3px 10px;
+  border-radius: 999px;
+  color: #8c8c92;
+  font-size: 12.5px;
+  font-weight: 450;
+  line-height: 1.45;
+  text-align: center;
+  word-break: break-word;
+}
+.conversation-overlay.has-chat-background .pat-notice-text {
+  background: rgba(255, 255, 255, 0.72);
+  color: #555860;
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+}
+:deep(.message-row.them .tiny-avatar.pat-ready) {
+  cursor: pointer;
+  touch-action: manipulation;
+  user-select: none;
+  -webkit-user-select: none;
+}
+:deep(.message-row.them .tiny-avatar.is-patting) {
+  animation: pat-avatar-shake 0.44s cubic-bezier(0.36, 0.07, 0.19, 0.97) both;
+}
+@keyframes pat-avatar-shake {
+  0% { transform: translate3d(0, 0, 0) rotate(0deg) scale(1); }
+  20% { transform: translate3d(-2px, 0, 0) rotate(-10deg) scale(0.95); }
+  45% { transform: translate3d(2px, 0, 0) rotate(10deg) scale(1.04); }
+  70% { transform: translate3d(-1.5px, 0, 0) rotate(-6deg) scale(0.98); }
+  88% { transform: translate3d(1px, 0, 0) rotate(3deg) scale(1.01); }
+  100% { transform: translate3d(0, 0, 0) rotate(0deg) scale(1); }
+}
+.pat-editor {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  width: 100%;
+}
+.pat-preview {
+  display: block;
+  margin-top: 6px;
+  font-size: 12px;
+  color: #8a8a92;
+  line-height: 1.4;
+}
+.chat-setting-icon.pat-icon {
+  background: rgba(120, 124, 132, 0.1);
+  color: #555860;
 }
 </style>

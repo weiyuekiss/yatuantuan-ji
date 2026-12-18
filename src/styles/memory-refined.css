@@ -61,56 +61,64 @@
 
 /* 长期记忆页弹窗（编辑/添加、删除）：半透明浅灰磨砂质感，圆角胶囊按钮，删除用红色 */
 .memory-modal-backdrop{background:rgba(0,0,0,.12)!important;backdrop-filter:blur(12px)!important;-webkit-backdrop-filter:blur(12px)!important;font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif}
-.memory-modal{width:min(100%,300px)!important;max-width:300px;box-sizing:border-box;padding:20px 18px 16px!important;gap:12px!important;border:1px solid rgba(255,255,255,.7)!important;border-radius:20px!important;background:rgba(255,255,255,.82)!important;backdrop-filter:blur(24px) saturate(160%)!important;-webkit-backdrop-filter:blur(24px) saturate(160%)!important;box-shadow:0 8px 28px rgba(0,0,0,.06)!important;color:#1c1c1e!important}
-.memory-modal h2{margin:0 0 4px!important;font-size:15px!important;text-align:center}
-.memory-modal label{display:flex;flex-direction:column;gap:6px;font-size:11px!important;color:#8e8e93!important}
-.memory-modal select,.memory-modal textarea{width:100%;box-sizing:border-box;padding:8px 10px!important;border:1px solid rgba(120,124,132,.16)!important;border-radius:12px!important;background:rgba(255,255,255,.55)!important;color:#1c1c1e!important;font:inherit!important;font-size:12px!important;outline:none}
-.memory-modal textarea{min-height:110px;line-height:1.6;resize:none}
-.memory-modal footer{display:flex;gap:8px;margin-top:4px}
-.memory-modal footer button{flex:1;min-height:38px;padding:0 12px!important;border:0!important;border-radius:999px!important;background:rgba(120,124,132,.14)!important;color:#1c1c1e!important;font:inherit!important;font-size:13px!important;transition:opacity .2s}
+.memory-modal{width:min(100%,330px)!important;max-width:330px;box-sizing:border-box;padding:22px 20px 18px!important;gap:14px!important;border:1px solid rgba(255,255,255,.7)!important;border-radius:22px!important;background:rgba(255,255,255,.86)!important;backdrop-filter:blur(24px) saturate(160%)!important;-webkit-backdrop-filter:blur(24px) saturate(160%)!important;box-shadow:0 8px 28px rgba(0,0,0,.06)!important;color:#1c1c1e!important}
+.memory-modal h2{margin:0 0 4px!important;font-size:17px!important;text-align:center}
+.memory-modal label{display:flex;flex-direction:column;gap:7px;font-size:13.5px!important;color:#8e8e93!important}
+.memory-modal select,.memory-modal textarea{width:100%;box-sizing:border-box;padding:10px 12px!important;border:1px solid rgba(120,124,132,.16)!important;border-radius:12px!important;background:rgba(255,255,255,.7)!important;color:#1c1c1e!important;font:inherit!important;font-size:15px!important;outline:none}
+.memory-modal textarea{min-height:130px;line-height:1.65;resize:none}
+.memory-modal footer{display:flex;gap:10px;margin-top:6px}
+.memory-modal footer button{flex:1;min-height:42px;padding:0 14px!important;border:0!important;border-radius:999px!important;background:rgba(120,124,132,.14)!important;color:#1c1c1e!important;font:inherit!important;font-size:15px!important;transition:opacity .2s}
 .memory-modal footer button:active{opacity:.6}
 .memory-modal footer button:disabled{opacity:.45}
 .memory-modal footer button.danger,.memory-modal footer button:last-child.danger{background:#ff3b30!important;color:#fff!important}
 .memory-modal footer button:last-child:not(.danger){background:rgba(120,124,132,.14)!important;color:#1c1c1e!important}
 .confirm-modal{text-align:center;align-items:center}
-.confirm-modal>span{width:40px!important;height:40px!important;display:grid;place-items:center;border-radius:50%!important;background:rgba(255,59,48,.12)!important;color:#ff3b30!important;font-size:20px!important;font-weight:700}
-.confirm-modal p{margin:0;font-size:11px!important;line-height:1.6;color:#8e8e93!important}
+.confirm-modal>span{width:44px!important;height:44px!important;display:grid;place-items:center;border-radius:50%!important;background:rgba(255,59,48,.12)!important;color:#ff3b30!important;font-size:22px!important;font-weight:700}
+.confirm-modal p{margin:0;font-size:14px!important;line-height:1.6;color:#68686f!important}
 .confirm-modal footer{width:100%}
 
-/* 长期记忆页：与「我的」页一致，浅白底、去掉白色卡片、图标为浅灰圆形、元素小号 */
+/* 长期记忆页：与「我的」页一致，浅白底、去掉白色卡片、常规手机应用字号 */
 .memory-overlay,.memory-page,.memory-scroll{background:#fdfdfd!important}
 .memory-header{background:#fdfdfd!important;border-bottom:0!important;backdrop-filter:none!important;-webkit-backdrop-filter:none!important}
-.memory-header>button:first-child{color:#1c1c1e!important}
-.memory-header .header-clear{color:#8e8e93!important}
+.memory-header>button:first-child{color:#1c1c1e!important;font-size:30px!important}
+.memory-header h1{font-size:18px!important}
+.memory-header small{font-size:12px!important}
+.memory-header .header-clear{color:#8e8e93!important;font-size:14.5px!important}
 .memory-header .header-clear:disabled{color:#c7c7cc!important}
-.memory-scroll{padding:16px 14px calc(28px + env(safe-area-inset-bottom))!important}
-.memory-character-label{margin-bottom:8px!important;font-size:10px!important}
-.character-selector button{background:rgba(120,124,132,.1)!important;color:#4a4d52!important;font-size:11px!important}
-.character-selector button.active{background:rgba(120,124,132,.2)!important;color:#1c1c1e!important}
-.memory-summary{margin:12px 0 16px!important}
-.summary-mark{color:#8e8e93!important}
-.memory-summary strong{font-size:13px!important}
-.memory-summary p{font-size:11px!important}
-.memory-list-heading{margin-bottom:10px!important}
-.memory-list-heading strong{font-size:12px!important}
-.memory-list-heading button{padding:6px 11px!important;background:rgba(120,124,132,.14)!important;color:#1c1c1e!important;font-size:11px!important}
+.memory-scroll{padding:16px 16px calc(32px + env(safe-area-inset-bottom))!important}
+.memory-character-label{margin-bottom:10px!important;font-size:13px!important}
+.character-selector button{padding:10px 14px!important;background:rgba(120,124,132,.1)!important;color:#4a4d52!important;font-size:14px!important}
+.character-selector button.active{background:rgba(120,124,132,.2)!important;color:#1c1c1e!important;font-weight:600!important}
+.empty-hint{font-size:13.5px!important}
+.memory-summary{margin:16px 0 22px!important;gap:14px!important}
+.summary-mark{color:#8e8e93!important;width:44px!important;height:48px!important}
+.summary-mark svg{width:36px!important;height:36px!important}
+.memory-eyebrow{font-size:11px!important;margin-bottom:6px!important}
+.memory-summary strong{font-size:17px!important;line-height:1.45!important}
+.memory-summary p{font-size:13.5px!important;line-height:1.65!important}
+.memory-list-heading{margin-bottom:14px!important}
+.memory-list-heading strong{font-size:16px!important}
+.memory-list-heading small{font-size:12.5px!important;padding:4px 9px!important}
+.memory-list-heading button{padding:8px 14px!important;background:rgba(120,124,132,.14)!important;color:#1c1c1e!important;font-size:14px!important}
 .memory-list-heading button:hover{background:rgba(120,124,132,.2)!important}
-.memory-categories{gap:12px!important;margin-bottom:10px!important}
-.memory-categories button{padding:0 0 8px!important;font-size:11px!important}
+.memory-categories{gap:16px!important;margin-bottom:14px!important}
+.memory-categories button{padding:0 0 10px!important;font-size:14px!important}
 .memory-categories button.active{color:#1c1c1e!important;font-weight:600!important}
 .memory-categories button.active:after{background:#1c1c1e!important}
-.memory-row-wrap{background:transparent!important;border-radius:0!important;margin-bottom:0!important}
-.memory-row{min-height:0!important;padding:12px 2px!important;background:#fdfdfd!important;border-radius:0!important}
-.memory-row-head{gap:10px!important}
-.memory-cat-icon{width:28px!important;height:28px!important;border-radius:50%!important;background:rgba(120,124,132,.12)!important;color:#8a8e94!important}
-.memory-cat-icon svg{width:14px!important;height:14px!important}
-.memory-row-head .memory-row-meta>span{font-size:12px!important;color:#1c1c1e!important}
-.memory-row-head time{font-size:9px!important;color:#8e8e93!important}
-.memory-row p{font-size:12px!important;line-height:1.6!important;color:#4a4d52!important}
-.memory-row small{font-size:10px!important}
-.memory-actions button{padding:6px 12px!important;border-radius:999px!important;background:rgba(120,124,132,.14)!important;color:#1c1c1e!important;font-size:12px!important}
+.memory-row-wrap{background:transparent!important;border-radius:0!important;margin-bottom:4px!important}
+.memory-row{min-height:0!important;padding:14px 2px!important;background:#fdfdfd!important;border-radius:0!important}
+.memory-row-head{gap:11px!important}
+.memory-cat-icon{width:36px!important;height:36px!important;border-radius:50%!important;background:var(--cat-bg,rgba(120,124,132,.12))!important;color:var(--cat-color,#6e7278)!important}
+.memory-cat-icon svg{width:18px!important;height:18px!important}
+.memory-row-head .memory-row-meta>span{font-size:15px!important;color:#1c1c1e!important}
+.memory-row-head time{font-size:12px!important;color:#8e8e93!important}
+.memory-row .row-more{font-size:20px!important;min-width:32px!important;height:32px!important}
+.memory-row p{margin:10px 0 6px!important;font-size:15px!important;line-height:1.65!important;color:#3c3f44!important}
+.memory-row small{font-size:12.5px!important}
+.memory-actions button{padding:8px 14px!important;border-radius:999px!important;background:rgba(120,124,132,.14)!important;color:#1c1c1e!important;font-size:14px!important}
 .memory-actions button+button{background:#ff3b30!important;color:#fff!important}
-.memory-empty{padding:32px 10px 40px!important;background:transparent!important;border:0!important}
-.memory-empty>span{width:40px!important;height:40px!important;border-radius:50%!important;background:rgba(120,124,132,.12)!important;color:#8a8e94!important;font-size:18px!important}
-.memory-empty strong{font-size:12px!important}
-.memory-empty p{font-size:11px!important}
+.memory-empty{padding:40px 14px 48px!important;background:transparent!important;border:0!important}
+.memory-empty>span{width:48px!important;height:48px!important;border-radius:50%!important;background:rgba(120,124,132,.12)!important;color:#8a8e94!important;font-size:22px!important}
+.memory-empty strong{font-size:16px!important}
+.memory-empty p{font-size:13.5px!important;line-height:1.65!important}
+

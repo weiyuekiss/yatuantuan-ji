@@ -38,7 +38,7 @@ export default defineConfig(() => {
         display: 'standalone',
         orientation: 'portrait',
         theme_color: '#ffffff',
-        background_color: '#f7f8fa',
+        background_color: '#ffffff',
         icons: [
           { src: `${base}favicon.svg`, sizes: 'any', type: 'image/svg+xml' },
           { src: `${base}icon-192.png`, sizes: '192x192', type: 'image/png' },

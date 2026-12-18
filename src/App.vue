@@ -33,7 +33,7 @@ onMounted(() => {
   enterTimer = window.setTimeout(() => {
     showWelcome.value = false
     buildInfoTimer = window.setTimeout(() => { showBuildInfo.value = false }, 5000)
-  }, reducedMotion ? 150 : 2650)
+  }, reducedMotion ? 150 : 1000)
 })
 onUnmounted(() => {
   window.clearTimeout(enterTimer)
@@ -51,7 +51,7 @@ const desktopStyle = computed(() => {
 })
 
 const statusThemeColor = computed(() => {
-  if (showWelcome.value) return '#f7f8fa'
+  if (showWelcome.value) return '#ffffff'
   if (activeApp.value?.id === 'chat') return '#fffdf7'
   if (activeApp.value?.id === 'beautify') return '#f7f8fa'
   if (activeApp.value?.id === 'chat') return '#f0f0f0'
@@ -102,7 +102,7 @@ watch(statusThemeColor, (color) => {
 
 <style scoped>
 .welcome-screen-leave-active {
-  transition: opacity 350ms cubic-bezier(0.16, 1, 0.3, 1);
+  transition: opacity 240ms cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 .welcome-screen-leave-to {
