@@ -8669,4 +8669,14 @@ function dismissFriendRequest(request) {
   font: inherit;
   font-size: 13px;
 }
+
+/* 聊天设置：移除包住整组条目的白色卡片外观 */
+.chat-settings-page .chat-settings-scroll .chat-settings-group,
+.chat-settings-page .chat-settings-scroll .chat-settings-group[ class ] {
+  background: transparent !important;
+  border: 0 !important;
+  border-radius: 0 !important;
+  box-shadow: none !important;
+  overflow: visible !important;
+}
 </style>
