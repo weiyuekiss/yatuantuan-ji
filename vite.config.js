@@ -40,10 +40,8 @@ export default defineConfig(() => {
         theme_color: '#ffffff',
         background_color: '#f7f8fa',
         icons: [
-          { src: `${base}favicon.svg`, sizes: 'any', type: 'image/svg+xml' },
-          { src: `${base}icon-192.png`, sizes: '192x192', type: 'image/png' },
-          { src: `${base}icon-512.png`, sizes: '512x512', type: 'image/png' },
-          { src: `${base}icon-512.png`, sizes: '512x512', type: 'image/png', purpose: 'maskable' }
+          { src: 'https://i.postimg.cc/d32n6K5s/3B6B221A-A84F-47FA-AA0E-4F087E674C48.jpg', sizes: '192x192', type: 'image/jpeg' },
+          { src: 'https://i.postimg.cc/d32n6K5s/3B6B221A-A84F-47FA-AA0E-4F087E674C48.jpg', sizes: '512x512', type: 'image/jpeg', purpose: 'any maskable' }
         ]
       },
       workbox: {

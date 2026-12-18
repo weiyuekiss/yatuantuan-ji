@@ -51,7 +51,7 @@ export async function ensureBuiltinContacts() {
       occupation: '芽团团机的小助手',
       gender: '',
       language: '',
-      avatar: `${import.meta.env.BASE_URL}yatuantuan.png`,
+      avatar: 'https://i.postimg.cc/d32n6K5s/3B6B221A-A84F-47FA-AA0E-4F087E674C48.jpg',
       avatarFrame: 'bunny',
       favorite: false,
       color: '#eaf6ee',
