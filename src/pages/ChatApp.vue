@@ -6434,9 +6434,16 @@ function dismissFriendRequest(request) {
 .friend-search-page .friend-search-row{min-height:0;padding:10px 4px;margin:0;border:0;border-radius:0;background:transparent;box-shadow:none}
 .friend-search-page .friend-search-row+.friend-search-row{margin-top:0}
 .friend-search-page .friend-search-results{border:0;box-shadow:none;background:transparent}
-/* 聊天气泡：双方气泡圆角统一为 8px。 */
-:deep(.message-row.them .message-bubble),:deep(.message-row.me .message-bubble){border-radius:8px!important}
-:deep(.message-row.them .message-bubble),:deep(.message-row.me .message-bubble){padding:7px 11px!important}
+/* 聊天气泡：文字与气泡留白协调，避免显得拥挤或字小泡大。 */
+:deep(.message-row.them .message-bubble),
+:deep(.message-row.me .message-bubble){
+  box-sizing:border-box!important;
+  padding:10px 14px!important;
+  border-radius:16px!important;
+  font-size:15px!important;
+  line-height:1.5!important;
+}
+:deep(.message-row .message-bubble .message-text){font-size:15px!important;line-height:1.5!important}
 /* 输入区工具图标：保持原有图形含义，统一线宽与尺寸，并让按钮间距均匀。 */
 :deep(.composer-toolbar){padding:0 10px!important}
 :deep(.composer-toolbar .composer-tool){width:38px!important;height:38px!important;border-radius:12px!important;transition:background .15s ease}
@@ -6672,23 +6679,26 @@ function dismissFriendRequest(request) {
 .chat-settings-intro{padding:10px 6px 14px}
 .chat-settings-group-title{margin:16px 6px 8px}
 .chat-settings-group-title h3{font-size:12px;font-weight:500;color:#8a8e94}
-.chat-settings-group{margin:0 0 14px;padding:4px 20px;border-radius:26px;background:#fff;box-shadow:0 1px 3px rgba(40,60,90,.04)}
-.chat-settings-group .chat-setting-card{min-height:56px;padding:12px 2px;border:0!important;border-radius:0;background:transparent;box-shadow:none}
-.chat-settings-group .chat-setting-card:active{background:rgba(120,130,150,.07)}
-.chat-settings-page .chat-setting-icon{width:26px;height:26px;border-radius:8px;background:#f3f4f7;color:#6b7078}
-.chat-settings-page .chat-setting-icon svg{width:16px;height:16px}
+.chat-settings-group{margin:0 0 22px;padding:0;border-radius:0;background:transparent;box-shadow:none}
+.chat-settings-group .chat-setting-card{min-height:68px;padding:14px 4px;border:0!important;border-radius:0;background:transparent;box-shadow:none}
+.chat-settings-group .chat-setting-card:active{background:transparent}
+.chat-settings-page .chat-setting-icon{width:48px;height:48px;flex:none;border-radius:0;background:transparent;color:#626b78}
+.chat-settings-page .chat-setting-icon svg{width:34px;height:34px;stroke-width:1.65}
 .chat-setting-copy strong{font-size:13px;line-height:1.35}
 .chat-setting-copy small{font-size:10.5px;line-height:1.4;white-space:normal;overflow:visible;text-overflow:clip}
 .chat-settings-page .toggle-switch{width:44px;height:26px;min-width:44px}
 .chat-settings-page .toggle-switch i{width:22px;height:22px}
 .chat-settings-page .toggle-switch.on i{transform:translateX(18px)}
+.chat-settings-page .chat-setting-copy strong{font-size:14px}
+.chat-settings-group .inline-option-list,
+.chat-settings-group .chat-inline-panel{margin-left:56px}
 .chat-settings-group .history-action-row{width:100%;display:flex;align-items:center;gap:12px;min-height:56px;padding:12px 2px;border:0;background:transparent;color:#1d2024;font:inherit;font-size:13px;font-weight:600;text-align:left;cursor:pointer}
 .chat-settings-group .history-action-row:disabled{opacity:.45;cursor:default}
-.chat-settings-group .history-action-icon{width:26px;height:26px;flex:none;display:grid;place-items:center;border-radius:8px;background:#f3f4f7;color:#6b7078}
-.chat-settings-group .history-action-icon svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+.chat-settings-group .history-action-icon{width:48px;height:48px;flex:none;display:grid;place-items:center;border-radius:0;background:transparent;color:#626b78}
+.chat-settings-group .history-action-icon svg{width:34px;height:34px;fill:none;stroke:currentColor;stroke-width:1.65;stroke-linecap:round;stroke-linejoin:round}
 .chat-settings-group .history-delete-friend-row,.chat-settings-group .history-clear-row,.chat-settings-group .history-restart-row{font-size:13px}
 .chat-settings-page .chat-settings-group{background:transparent!important;box-shadow:none!important;border-radius:0!important;padding:0!important}
-.chat-settings-page .chat-setting-icon,.chat-settings-page .history-action-icon{border-radius:50%!important}
+.chat-settings-page .chat-setting-icon,.chat-settings-page .history-action-icon{border-radius:0!important}
 
 /* 朋友圈设置页：与"我的"页一致的浅白底、白色卡片、同样的阴影与开关 */
 .my-sub-overlay{background:#fafafb}
