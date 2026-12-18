@@ -943,21 +943,6 @@ function setChatAppearance(key, value) {
   void saveValue('jyos_character_chat_settings', JSON.parse(JSON.stringify(characterChatSettings.value)))
 }
 
-function pokeEnabled(chatId = activeChat.value?.id) {
-  return chatAppearance('pokeEnabled', chatId) === 'on'
-}
-function setPokeSuffix(key, event) {
-  setChatAppearance(key, event.target.value.slice(0, 40))
-}
-function pokeAvatar(event) {
-  if (!activeChat.value || isGroupId(activeChat.value.id) || !pokeEnabled()) return
-  event?.stopPropagation?.()
-  const characterName = activeChat.value.name || '角色'
-  const suffix = (chatAppearance('pokeCharacterSuffix') || '的小脑袋').trim()
-  const text = `你拍了拍${characterName}${suffix ? `的${suffix.replace(/^的/, '')}` : ''}`
-  sendChatItem({ type: 'poke', text }, `（用户双击了你的头像，拍了拍你${suffix ? `的${suffix.replace(/^的/, '')}` : ''}。请自然回应；如果适合，也可以在回复 JSON 中使用 pokeAction 拍拍用户。）`)
-}
-
 // ---------- 模型口味特调（提示词风味） ----------
 const DONUT_FLAVOR_PROMPT = `【聊天模型风味特调 · 甜甜圈】
 <live_persona_chat>
@@ -1792,9 +1777,6 @@ function parseReplyMessages(raw) {
   if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) delete parsed.plan
   const items = Array.isArray(parsed) ? parsed : parsed.messages
   const transferAction = parsed && !Array.isArray(parsed) && (parsed.transferAction === 'accept' || parsed.transferAction === 'return') ? parsed.transferAction : null
-  const pokeAction = parsed && !Array.isArray(parsed) && parsed.pokeAction?.type === 'poke'
-    ? { type: 'poke', suffix: typeof parsed.pokeAction.suffix === 'string' ? parsed.pokeAction.suffix.trim().slice(0, 40) : '' }
-    : null
   if (!Array.isArray(items)) throw new Error('角色没有返回有效的消息列表，请重试。')
   let replies = items.map((item) => typeof item === 'string' ? { text: item } : item).filter((item) => typeof item?.text === 'string' && item.text.trim()).map((item) => { const isDocument = item.type === 'file' && typeof item.content === 'string' && item.content.trim(); const safeName = typeof item.fileName === 'string' ? item.fileName.trim().replace(/[\\\\/:*?"<>|\u0000-\u001f]/g, '_').slice(0, 100) : ''; return ({ text: item.text.trim(), translation: typeof item.translation === 'string' ? item.translation.trim().slice(0, 12000) : '', type: isDocument ? 'file' : ['text-image', 'transfer', 'voice'].includes(item.type) ? item.type : 'text', fileName: safeName || '角色文档.txt', content: typeof item.content === 'string' ? item.content.trim().slice(0, isDocument ? 50000 : 1000) : '', amount: Number(item.amount) > 0 ? Number(item.amount) : null, voiceDescription: typeof item.voiceDescription === 'string' ? item.voiceDescription.trim().slice(0, 240) : '', feeling: typeof item.feeling === 'string' ? item.feeling.trim().slice(0, 700) : '', replyTo: Number.isInteger(item.replyTo) && item.replyTo >= 0 ? item.replyTo : null, reactionTo: Number.isInteger(item.reactionTo) && item.reactionTo >= 0 ? item.reactionTo : null, reactionEmoji: normalizeReaction(item.reactionEmoji), status: normalizeStatus(item.status)}) })
   replies = splitSentenceReplies(replies)
@@ -1802,7 +1784,6 @@ function parseReplyMessages(raw) {
   if (typeof parsed.feeling === 'string' && parsed.feeling.trim()) replies[0].feeling = parsed.feeling.trim().slice(0, 700)
 
   replies.transferAction = transferAction
-  replies.pokeAction = pokeAction
   return replies
 }
 
@@ -1901,7 +1882,6 @@ async function requestCharacterReply(chat, history, controller, previousStatus =
     ...cityMappingPrompts(characterChatSettings.value[chat.id]?.cityMapping),
     `<runtime_actions>
 Pending user transfer: If context shows a pending user transfer ("等待对方收款"), include top-level "transferAction": "accept" or "return" based on the character’s personality and relationship (do not default to refusing). Omit when no transfer is pending.
-${pokeEnabled(chat.id) ? `Poke action: When a user double-taps your avatar, react naturally. When it fits the moment, you may also initiate a playful poke toward the user by adding top-level "pokeAction":{"type":"poke","suffix":"用户设置的后缀"} to the JSON. The suffix is optional; do not put the action in message text. Omit pokeAction when not appropriate.` : ''}
 ${reactionCandidates.length ? `\nReactable recent user messages (0-indexed):\n${reactionCandidates.map((message, index) => `${index}. ${message.type === 'image' ? '[Image]' : message.type === 'text-image' ? `[Text-Image] ${message.content}` : message.text || ''}`.slice(0, 160)).join('\n')}\nOnly when genuinely fitting (most turns need none), add "reactionTo" (index) and "reactionEmoji" (strictly one of: ${reactionChoices.join(' ')}) to a reply item.` : ''}${quoteCandidates.length ? `\nQuotable recent messages (0-indexed):\n${quoteCandidates.map((message, index) => `${index}. ${message.text || ''}`.slice(0, 120)).join('\n')}\nOnly when directly replying to a specific earlier line (most turns need none), add "replyTo" (index) to that reply item.` : ''}
 
 Output protocol: Return ONLY one valid raw JSON object—no Markdown fences, no extra text. Must contain "messages" array where each item has non-empty string "text". No fixed bubble limit—use as many natural bubbles as the moment calls for. Escape newlines inside strings; no trailing commas.
@@ -2524,18 +2504,6 @@ function requestReply(userText = '') {
         if (replies[index].type !== 'text-image' && replies[index].type !== 'transfer') maybePlayFullscreenEffect(replies[index].text)
         showReplyNotices(chat, [replies[index].text])
       if (index === replies.length - 1) void generateLongTermMemory(chat, history)
-        if (activeChat.value?.id === chatId) {
-          messages.value = [...history]
-          scrollMessages()
-        }
-      }
-      if (replies.pokeAction && pokeEnabled(chatId) && !pending.controller.signal.aborted) {
-        const suffix = (chatAppearance('pokeUserSuffix', chatId) || '的小脸蛋').trim()
-        const pokeText = `${chat.name || '角色'}拍了拍你${suffix ? `的${suffix.replace(/^的/, '')}` : ''}`
-        history.push({ from: 'them', type: 'poke', text: pokeText, time: currentTime(), timestamp: new Date().toISOString() })
-        adjustVisibleMessageCount(history.length - 1, history.length)
-        chatMessages.value[chatId] = [...history]
-        persistChatHistory()
         if (activeChat.value?.id === chatId) {
           messages.value = [...history]
           scrollMessages()
@@ -3909,9 +3877,9 @@ function dismissFriendRequest(request) {
 </script>
 
 <template>
-  <div class="chat-app" :class="{ 'chat-list-home': currentTab === '聊天' || currentTab === '联系人', 'my-tab-active': currentTab === '我的' }" :style="chatAppearanceStyle">
-    <header class="topbar" :class="{ 'moments-topbar': currentTab === '朋友圈', 'chat-list-topbar': currentTab === '聊天' || currentTab === '联系人' || currentTab === '我的' }">
-      <button v-if="currentTab !== '聊天' && currentTab !== '联系人' && currentTab !== '我的'" class="back-button" aria-label="返回桌面" @click="emit('close')"><svg viewBox="0 0 24 24"><path d="m15 5-7 7 7 7"/></svg></button>
+  <div class="chat-app" :class="{ 'chat-list-home': currentTab === '聊天' || currentTab === '联系人' }" :style="chatAppearanceStyle">
+    <header class="topbar" :class="{ 'moments-topbar': currentTab === '朋友圈', 'chat-list-topbar': currentTab === '聊天' || currentTab === '联系人' }">
+      <button v-if="currentTab !== '聊天' && currentTab !== '联系人'" class="back-button" aria-label="返回桌面" @click="emit('close')"><svg viewBox="0 0 24 24"><path d="m15 5-7 7 7 7"/></svg></button>
       <div class="topbar-spacer" />
       <button v-if="currentTab === '朋友圈'" class="round-action" aria-label="搜索人物" @click="openFriendSearch"><svg viewBox="0 0 24 24"><circle cx="10.8" cy="10.8" r="6.8"/><path d="m16 16 4.5 4.5"/></svg></button>
       <button v-if="currentTab === '朋友圈'" class="round-action moments-camera-action" type="button" :aria-label="momentsDraftSaved ? '继续编辑草稿' : '分享此刻'" @click="openMomentComposer">
@@ -4527,20 +4495,19 @@ function dismissFriendRequest(request) {
               <span class="chat-setting-icon ic-amber"><SlidersHorizontal :size="19" :stroke-width="1.9" /></span>
               <div class="chat-setting-copy"><strong>图片传输画质</strong><small>{{ selectedImageQuality()?.label }} · {{ selectedImageQuality()?.tokens }} tokens/张</small></div>
             </section>
-            <div class="inline-option-list" role="radiogroup" aria-label="图片传输画质">
+            <div class="inline-pill-strip" role="radiogroup" aria-label="图片传输画质">
               <button
                 v-for="option in imageQualityOptions"
                 :key="option.id"
                 type="button"
                 role="radio"
-                class="inline-option-row"
+                class="inline-choice-pill"
                 :class="{ active: imageQuality() === option.id }"
                 :aria-checked="imageQuality() === option.id"
                 @click="setImageQuality(option.id)"
               >
-                <span class="inline-option-label">{{ option.label }}</span>
-                <small class="inline-option-meta">{{ option.tokens }} tokens/张</small>
-                <Check v-if="imageQuality() === option.id" class="inline-option-check" :size="16" :stroke-width="2.2" />
+                <strong>{{ option.label }}</strong>
+                <small>{{ option.tokens }}t</small>
               </button>
             </div>
 
@@ -4638,50 +4605,25 @@ function dismissFriendRequest(request) {
               <span class="chat-setting-icon ic-rose"><Palette :size="19" :stroke-width="1.9" /></span>
               <div class="chat-setting-copy"><strong>气泡颜色</strong><small>{{ chatChoiceConfig['bubble-color'].options.find((option) => option.id === (chatAppearance('bubbleColor') || 'default'))?.label }}</small></div>
             </section>
-            <div class="inline-option-list" role="radiogroup" aria-label="气泡颜色">
+            <div class="inline-color-strip" role="radiogroup" aria-label="气泡颜色">
               <button
                 v-for="option in chatChoiceConfig['bubble-color'].options"
                 :key="option.id"
                 type="button"
                 role="radio"
-                class="inline-option-row"
+                class="inline-color-option"
                 :class="{ active: (chatAppearance('bubbleColor') || 'default') === option.id }"
                 :aria-checked="(chatAppearance('bubbleColor') || 'default') === option.id"
                 @click="setChatAppearance('bubbleColor', option.id)"
               >
-                <span class="inline-option-label">{{ option.label }}</span>
-                <Check v-if="(chatAppearance('bubbleColor') || 'default') === option.id" class="inline-option-check" :size="16" :stroke-width="2.2" />
+                <span class="inline-color-dot" :style="{ background: myBubblePresets[option.id]?.bg || '#0099ff' }" />
+                <small>{{ option.label }}</small>
               </button>
             </div>
           </div>
 
           <!-- 分类四：互动与记录管理 -->
           <div v-else class="chat-settings-group reply-display-group">
-            <section v-if="!isGroupId(activeChat.id)" class="chat-setting-card">
-              <span class="chat-setting-icon ic-rose"><MessageCircle :size="19" :stroke-width="1.9" /></span>
-              <div class="chat-setting-copy">
-                <strong>拍一拍</strong>
-                <small>{{ pokeEnabled() ? '开启 · 双击角色头像拍一拍' : '关闭角色拍一拍互动' }}</small>
-              </div>
-              <button type="button" class="toggle-switch" :class="{ on: pokeEnabled() }" role="switch"
-                :aria-checked="pokeEnabled()" aria-label="拍一拍"
-                @click="setChatAppearance('pokeEnabled', pokeEnabled() ? 'off' : 'on')"><i /></button>
-            </section>
-            <template v-if="!isGroupId(activeChat.id) && pokeEnabled()">
-              <label class="chat-setting-card">
-                <span class="chat-setting-icon ic-peach"><UserRound :size="19" :stroke-width="1.9" /></span>
-                <span class="chat-setting-copy"><strong>拍角色后缀</strong><small>例如：小脑袋、肩膀</small></span>
-                <input class="poke-suffix-input" :value="chatAppearance('pokeCharacterSuffix') || '小脑袋'"
-                  aria-label="拍角色后缀" maxlength="40" @change="setPokeSuffix('pokeCharacterSuffix', $event)" />
-              </label>
-              <label class="chat-setting-card">
-                <span class="chat-setting-icon ic-indigo"><UserRound :size="19" :stroke-width="1.9" /></span>
-                <span class="chat-setting-copy"><strong>角色拍我后缀</strong><small>例如：小脸蛋、大屁股</small></span>
-                <input class="poke-suffix-input" :value="chatAppearance('pokeUserSuffix') || '小脸蛋'"
-                  aria-label="角色拍我后缀" maxlength="40" @change="setPokeSuffix('pokeUserSuffix', $event)" />
-              </label>
-            </template>
-
             <section class="chat-setting-card">
               <span class="chat-setting-icon ic-amber"><MessageSquareText :size="19" :stroke-width="1.9" /></span>
               <div class="chat-setting-copy"><strong>真人连发</strong><small>{{ chatAppearance('humanLikeReply') === 'on' ? '开启' : '关闭' }}，回复像真人连续发消息</small></div>
@@ -4718,21 +4660,17 @@ function dismissFriendRequest(request) {
               <button type="button" class="toggle-switch" :class="{ on: autoStatusEnabled() }" role="switch" :aria-checked="autoStatusEnabled()" aria-label="自动更新角色状态" @click="setAutoStatusEnabled(!autoStatusEnabled())"><i /></button>
             </section>
 
-          </div>
-          <template v-if="chatSettingsTab === 'interact'">
             <div class="chat-settings-section-divider">聊天记录管理</div>
-            <div class="chat-settings-group chat-history-card">
-              <button type="button" class="chat-setting-card history-action-row history-clear-row" @click="openHistoryAction('clear')">
-                <span class="history-action-icon ic-gold" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 7h16M10 11v6m4-6v6M6 7l1 14h10l1-14M9 7V4h6v3"/></svg></span><span class="history-action-label">清除聊天记录</span><span class="my-chevron" aria-hidden="true">›</span>
-              </button>
-              <button type="button" class="chat-setting-card history-action-row history-delete-friend-row" @click="friendDeleteConfirmOpen = true" :disabled="!isFriend(activeChat.id)">
-                <span class="history-action-icon ic-crimson" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="10" cy="8" r="4"/><path d="M3 20a7 7 0 0 1 11-5.7M17 11l5 5m0-5-5 5"/></svg></span><span class="history-action-label">删除好友</span><span class="my-chevron" aria-hidden="true">›</span>
-              </button>
-              <button type="button" class="chat-setting-card history-action-row history-restart-row" @click="openHistoryAction('restart')">
-                <span class="history-action-icon ic-coral" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M20 7v5h-5M4.9 9A7.5 7.5 0 0 1 18 6l2 6M4 17v-5h5m10.1 3A7.5 7.5 0 0 1 6 18l-2-6"/></svg></span><span class="history-action-label">重启这段聊天</span><span class="my-chevron" aria-hidden="true">›</span>
-              </button>
-            </div>
-          </template>
+            <button type="button" class="chat-setting-card history-action-row history-clear-row" @click="openHistoryAction('clear')">
+              <span class="history-action-icon ic-gold" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 7h16M10 11v6m4-6v6M6 7l1 14h10l1-14M9 7V4h6v3"/></svg></span><span>清除聊天记录</span>
+            </button>
+            <button type="button" class="chat-setting-card history-action-row history-delete-friend-row" @click="friendDeleteConfirmOpen = true" :disabled="!isFriend(activeChat.id)">
+              <span class="history-action-icon ic-crimson" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="10" cy="8" r="4"/><path d="M3 20a7 7 0 0 1 11-5.7M17 11l5 5m0-5-5 5"/></svg></span><span>删除好友</span>
+            </button>
+            <button type="button" class="chat-setting-card history-action-row history-restart-row" @click="openHistoryAction('restart')">
+              <span class="history-action-icon ic-coral" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M20 7v5h-5M4.9 9A7.5 7.5 0 0 1 18 6l2 6M4 17v-5h5m10.1 3A7.5 7.5 0 0 1 6 18l-2-6"/></svg></span><span>重启这段聊天</span>
+            </button>
+          </div>
           <p class="chat-settings-footnote">偏好仅应用于当前聊天 · 清除与重启前会再次确认</p>
         </div>
     </section>
@@ -5706,7 +5644,7 @@ function dismissFriendRequest(request) {
 
 
 
-:deep(.conversation-call),:deep(.conversation-settings){width:38px;height:38px;display:grid;place-items:center;padding:0;border:0;border-radius:50%;color:#08090a;background:transparent;cursor:pointer}:deep(.conversation-call svg),:deep(.conversation-settings svg){width:25px;height:25px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}:deep(.conversation-avatar span){font-size:16px}:deep(.chat-time-divider){margin:8px auto 18px;color:#999;font-size:13px;text-align:center}:deep(.message-row.them .tiny-avatar){width:42px;height:42px;flex:none;display:grid;place-items:center;overflow:hidden;border-radius:50%;background:var(--avatar-color,#ddd);color:#555;font-size:14px}:deep(.message-row.them .tiny-avatar img){width:100%;height:100%;object-fit:cover}:deep(.message-content-stack){width:auto;max-width:calc(100% - 50px);flex:0 1 auto;gap:5px}:deep(.message-row.me .tiny-avatar){width:42px;height:42px;display:grid;place-items:center;flex:none;order:2;overflow:hidden;border-radius:50%;background-color:#eee;background-position:center;background-size:cover}:deep(.message-bubble){padding:8px;border-radius:23px;color:#111;background:#f0f0f1;font-size:13px;font-weight:550;line-height:1.55}:deep(.message-row.me time){display:none}:deep(.message-row time){display:none}:deep(.transfer-card){width:248px;max-width:100%;box-sizing:border-box;min-height:0;align-items:flex-start;gap:0;padding:10px 18px;border-radius:15px;background:#929292}:deep(.message-row.me .transfer-card){background:#929292}:deep(.transfer-icon){display:none}:deep(.transfer-card){display:flex;flex-direction:row;align-items:center;gap:12px}
+:deep(.conversation-call),:deep(.conversation-settings){width:38px;height:38px;display:grid;place-items:center;padding:0;border:0;border-radius:50%;color:#08090a;background:transparent;cursor:pointer}:deep(.conversation-call svg),:deep(.conversation-settings svg){width:25px;height:25px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}:deep(.conversation-avatar span){font-size:16px}:deep(.chat-time-divider){margin:8px auto 18px;color:#999;font-size:13px;text-align:center}:deep(.message-row.them .tiny-avatar){width:42px;height:42px;flex:none;display:grid;place-items:center;overflow:hidden;border-radius:50%;background:var(--avatar-color,#ddd);color:#555;font-size:14px}:deep(.message-row.them .tiny-avatar img){width:100%;height:100%;object-fit:cover}:deep(.message-content-stack){width:auto;max-width:calc(100% - 50px);flex:0 1 auto;gap:5px}:deep(.message-row.me .tiny-avatar){width:42px;height:42px;display:grid;place-items:center;flex:none;order:2;overflow:hidden;border-radius:50%;background-color:#eee;background-position:center;background-size:cover}:deep(.message-bubble){padding:12px 17px;border-radius:23px;color:#111;background:#f0f0f1;font-size:17px;font-weight:550;line-height:1.55}:deep(.message-row.me time){display:none}:deep(.message-row time){display:none}:deep(.transfer-card){width:248px;max-width:100%;box-sizing:border-box;min-height:0;align-items:flex-start;gap:0;padding:10px 18px;border-radius:15px;background:#929292}:deep(.message-row.me .transfer-card){background:#929292}:deep(.transfer-icon){display:none}:deep(.transfer-card){display:flex;flex-direction:row;align-items:center;gap:12px}
 :deep(.transfer-copy){display:flex;flex-direction:column;align-items:flex-start;gap:3px;min-width:0}
 :deep(.transfer-copy strong),:deep(.transfer-copy b),:deep(.transfer-copy small){display:block;white-space:nowrap}:deep(.composer){gap:8px}:deep(.composer-field){padding:3px 5px}:deep(.composer textarea){font-size:16px}:deep(.composer-add){order:-1;width:42px;height:42px;color:#fff;background:#5c56f3}:deep(.composer-add svg){width:25px;height:25px}:deep(.composer-camera){display:none}:deep(.composer-mic){order:2}:deep(.send-button){order:2}:deep(.message-row.them .message-content-stack time){display:none}
 /* 更多功能：仿微信功能面板，作为输入栏下方的普通块级元素，把聊天区域向上撑开。 */
@@ -5949,12 +5887,6 @@ function dismissFriendRequest(request) {
 :deep(.moment-translate-button:disabled){opacity:.55;cursor:default}
 :deep(.moment-translation){display:block;margin-top:2px;color:#8e8e93;font-size:10px;line-height:1.45;white-space:pre-wrap;overflow-wrap:anywhere}
 :deep(.moment-comment .moment-translate-button){align-self:flex-start}
-/* 设置条目只保留标题：隐藏标题下方的灰色说明文字（聊天设置、我的页、朋友圈设置） */
-.chat-settings-page .chat-setting-copy > small,
-.chat-app .my-page .my-row-copy > small,
-.my-sub-page .my-sub-list .preference-copy > small {
-  display: none;
-}
 </style>
 <style scoped>
 :deep(.message-bubble .message-text) { font-family: var(--chat-bubble-font-family, inherit); white-space: pre-wrap; overflow-wrap: anywhere; }
@@ -6352,7 +6284,7 @@ function dismissFriendRequest(request) {
 :deep(.text-image-card){border-radius:12px;box-shadow:0 4px 14px rgba(25,35,50,.1)}
 @media(max-width:600px){
   :deep(.message-list){padding:16px 12px 22px}
-  :deep(.message-row.them .message-bubble),:deep(.message-row.me .message-bubble){max-width:min(82%,360px);padding:10px 13px;font-size:16px;font-weight:400}
+  :deep(.message-row.them .message-bubble),:deep(.message-row.me .message-bubble){max-width:min(82%,360px);padding:10px 13px;font-size:14px;font-weight:400}
   
   :deep(.composer-input-row){min-height:48px}
   :deep(.composer-with-quote .composer-input-row){min-height:48px}
@@ -6434,16 +6366,8 @@ function dismissFriendRequest(request) {
 .friend-search-page .friend-search-row{min-height:0;padding:10px 4px;margin:0;border:0;border-radius:0;background:transparent;box-shadow:none}
 .friend-search-page .friend-search-row+.friend-search-row{margin-top:0}
 .friend-search-page .friend-search-results{border:0;box-shadow:none;background:transparent}
-/* 聊天气泡：文字与气泡留白协调，避免显得拥挤或字小泡大。 */
-:deep(.message-row.them .message-bubble),
-:deep(.message-row.me .message-bubble){
-  box-sizing:border-box!important;
-  padding:10px 14px!important;
-  border-radius:16px!important;
-  font-size:15px!important;
-  line-height:1.5!important;
-}
-:deep(.message-row .message-bubble .message-text){font-size:15px!important;line-height:1.5!important}
+/* 聊天气泡：双方气泡圆角统一为 8px。 */
+:deep(.message-row.them .message-bubble),:deep(.message-row.me .message-bubble){border-radius:8px!important}
 /* 输入区工具图标：保持原有图形含义，统一线宽与尺寸，并让按钮间距均匀。 */
 :deep(.composer-toolbar){padding:0 10px!important}
 :deep(.composer-toolbar .composer-tool){width:38px!important;height:38px!important;border-radius:12px!important;transition:background .15s ease}
@@ -6679,26 +6603,23 @@ function dismissFriendRequest(request) {
 .chat-settings-intro{padding:10px 6px 14px}
 .chat-settings-group-title{margin:16px 6px 8px}
 .chat-settings-group-title h3{font-size:12px;font-weight:500;color:#8a8e94}
-.chat-settings-group{margin:0 0 22px;padding:0;border-radius:0;background:transparent;box-shadow:none}
-.chat-settings-group .chat-setting-card{min-height:68px;padding:14px 4px;border:0!important;border-radius:0;background:transparent!important;box-shadow:none}
-.chat-settings-group .chat-setting-card:active{background:transparent}
-.chat-settings-page .chat-setting-icon{width:28px;height:28px;flex:none;border-radius:0;background:transparent;color:#626b78}
-.chat-settings-page .chat-setting-icon svg{width:19px;height:19px;stroke-width:1.65}
-.chat-settings-page .chat-setting-copy{gap:0}
-.chat-settings-page .chat-setting-copy strong{font-size:13px;line-height:1.4;font-weight:600;color:#1d2024}
+.chat-settings-group{margin:0 0 14px;padding:4px 20px;border-radius:26px;background:#fff;box-shadow:0 1px 3px rgba(40,60,90,.04)}
+.chat-settings-group .chat-setting-card{min-height:56px;padding:12px 2px;border:0!important;border-radius:0;background:transparent;box-shadow:none}
+.chat-settings-group .chat-setting-card:active{background:rgba(120,130,150,.07)}
+.chat-settings-page .chat-setting-icon{width:26px;height:26px;border-radius:8px;background:#f3f4f7;color:#6b7078}
+.chat-settings-page .chat-setting-icon svg{width:16px;height:16px}
+.chat-setting-copy strong{font-size:13px;line-height:1.35}
 .chat-setting-copy small{font-size:10.5px;line-height:1.4;white-space:normal;overflow:visible;text-overflow:clip}
 .chat-settings-page .toggle-switch{width:44px;height:26px;min-width:44px}
 .chat-settings-page .toggle-switch i{width:22px;height:22px}
 .chat-settings-page .toggle-switch.on i{transform:translateX(18px)}
-.chat-settings-group .inline-option-list,
-.chat-settings-group .chat-inline-panel{margin-left:38px}
 .chat-settings-group .history-action-row{width:100%;display:flex;align-items:center;gap:12px;min-height:56px;padding:12px 2px;border:0;background:transparent;color:#1d2024;font:inherit;font-size:13px;font-weight:600;text-align:left;cursor:pointer}
 .chat-settings-group .history-action-row:disabled{opacity:.45;cursor:default}
-.chat-settings-group .history-action-icon{width:48px;height:48px;flex:none;display:grid;place-items:center;border-radius:0;background:transparent;color:#626b78}
-.chat-settings-group .history-action-icon svg{width:34px;height:34px;fill:none;stroke:currentColor;stroke-width:1.65;stroke-linecap:round;stroke-linejoin:round}
+.chat-settings-group .history-action-icon{width:26px;height:26px;flex:none;display:grid;place-items:center;border-radius:8px;background:#f3f4f7;color:#6b7078}
+.chat-settings-group .history-action-icon svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
 .chat-settings-group .history-delete-friend-row,.chat-settings-group .history-clear-row,.chat-settings-group .history-restart-row{font-size:13px}
 .chat-settings-page .chat-settings-group{background:transparent!important;box-shadow:none!important;border-radius:0!important;padding:0!important}
-.chat-settings-page .chat-setting-icon,.chat-settings-page .history-action-icon{border-radius:0!important}
+.chat-settings-page .chat-setting-icon,.chat-settings-page .history-action-icon{border-radius:50%!important}
 
 /* 朋友圈设置页：与"我的"页一致的浅白底、白色卡片、同样的阴影与开关 */
 .my-sub-overlay{background:#fafafb}
@@ -7029,7 +6950,7 @@ function dismissFriendRequest(request) {
 /* 聊天外观：头像形状（圆形 / 圆角方形） */
 .conversation-overlay.avatar-rounded :deep(.tiny-avatar){border-radius:12px!important;overflow:hidden!important}
 /* 聊天外观：圆角气泡。四个角统一为 12px，约为单行气泡高度的三成。 */
-.conversation-overlay.bubble-rounded :deep(.message-row .message-bubble){border-radius:18px!important}
+.conversation-overlay.bubble-rounded :deep(.message-row .message-bubble){border-radius:12px!important}
 /* 聊天外观：我方气泡颜色，只改 me 一侧的文字气泡和语音条，对方气泡不受影响。 */
 .conversation-overlay :deep(.message-row.me .message-bubble){background:var(--my-bubble-bg)!important;color:var(--my-bubble-fg)!important}
 .conversation-overlay :deep(.message-row.me .voice-bubble){background:var(--my-bubble-bg);color:var(--my-bubble-fg)}
@@ -7900,7 +7821,9 @@ function dismissFriendRequest(request) {
   padding: 9px 2px;
   gap: 12px;
 }
-.chat-app .my-page .my-row-icon {
+.chat-app .my-page .my-row-icon,
+.chat-settings-page .chat-setting-icon,
+.chat-settings-page .history-action-icon {
   width: 38px !important;
   height: 38px !important;
   border-radius: 50% !important;
@@ -7910,7 +7833,9 @@ function dismissFriendRequest(request) {
   backdrop-filter: none;
   -webkit-backdrop-filter: none;
 }
-.chat-app .my-page .my-row-icon svg {
+.chat-app .my-page .my-row-icon svg,
+.chat-settings-page .chat-setting-icon svg,
+.chat-settings-page .history-action-icon svg {
   width: 19px !important;
   height: 19px !important;
 }
@@ -8210,51 +8135,6 @@ function dismissFriendRequest(request) {
   box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.1);
 }
 
-/* 内联选项竖排列表：图片画质与气泡颜色共用。无卡片底色，选中项用加粗和对勾，不用黑色填充 */
-.chat-settings-page .inline-option-list {
-  display: flex;
-  flex-direction: column;
-  padding: 0 4px 12px 62px;
-  margin: 0;
-  background: transparent;
-  border-bottom: 0;
-}
-.inline-option-row {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  width: 100%;
-  min-height: 40px;
-  padding: 8px 0;
-  border: 0;
-  border-bottom: 1px solid #f1f1f4;
-  background: transparent;
-  color: #1c1c1e;
-  font: inherit;
-  text-align: left;
-  cursor: pointer;
-}
-.inline-option-row:last-child {
-  border-bottom: 0;
-}
-.inline-option-label {
-  flex: 1;
-  min-width: 0;
-  font-size: 13px;
-}
-.inline-option-meta {
-  flex: none;
-  font-size: 11px;
-  color: #8e8e93;
-}
-.inline-option-row.active .inline-option-label {
-  font-weight: 600;
-}
-.inline-option-check {
-  flex: none;
-  color: #1c1c1e;
-}
-
 /* 内联世界书与模型口味列表 */
 .inline-lorebook-list,
 .inline-flavor-list {
@@ -8286,116 +8166,63 @@ function dismissFriendRequest(request) {
   color: #8a8e94;
 }
 
-/* 朋友圈设置页：同步「我的」与「聊天设置」的无图标白底卡片与细分割线 UI */
-.my-sub-overlay,
-.my-sub-page,
-.my-sub-page .my-sub-header {
-  background: #fafafa !important;
-}
-.my-sub-page .my-sub-list {
-  display: flex;
-  flex-direction: column;
-  padding: 0 !important;
-  border-radius: 18px !important;
-  border: 1px solid rgba(0, 0, 0, 0.05) !important;
-  background: #ffffff !important;
-  box-shadow: none !important;
-  overflow: hidden;
+/* 朋友圈设置页同步「我的」页：放大多彩圆形图标 + 正常应用字号 */
+.my-sub-page .my-sub-list .my-row {
+  min-height: 58px !important;
+  padding: 11px 2px !important;
+  gap: 12px !important;
 }
 .my-sub-page .my-sub-list .preference-icon {
-  display: none !important;
+  width: 38px !important;
+  height: 38px !important;
+  border-radius: 50% !important;
+  flex: none;
+  display: grid;
+  place-items: center;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
 }
-.my-sub-page .my-sub-list .my-row {
-  width: 100%;
-  box-sizing: border-box;
-  min-height: 56px !important;
-  margin: 0 !important;
-  padding: 15px 18px !important;
-  gap: 12px !important;
-  border: 0 !important;
-  border-bottom: 1px solid #f1f1f4 !important;
-  border-radius: 0 !important;
-  background: #ffffff !important;
-  box-shadow: none !important;
+.my-sub-page .my-sub-list .preference-icon.ic-violet {
+  background: #efeafd !important;
+  color: #6e50c6 !important;
 }
-.my-sub-page .my-sub-list .my-row:active {
-  background: #f8f8fa !important;
+.my-sub-page .my-sub-list .preference-icon.ic-teal {
+  background: #e5f5f5 !important;
+  color: #1f8287 !important;
 }
-.my-sub-page .my-sub-list .preference-copy {
-  gap: 4px;
+.my-sub-page .my-sub-list .preference-icon.ic-sky {
+  background: #e8f3ff !important;
+  color: #2d76d2 !important;
+}
+.my-sub-page .my-sub-list .preference-icon.ic-rose {
+  background: #fdebf2 !important;
+  color: #cd4a78 !important;
+}
+.my-sub-page .my-sub-list .preference-icon.ic-amber {
+  background: #fef3df !important;
+  color: #c97816 !important;
+}
+.my-sub-page .my-sub-list .preference-icon svg {
+  width: 19px !important;
+  height: 19px !important;
 }
 .my-sub-page .my-sub-list .preference-copy strong {
-  font-size: 13px !important;
-  font-weight: 500 !important;
-  line-height: 1.35 !important;
-  color: #1c1c1e !important;
+  font-size: 15px !important;
+  line-height: 1.4;
 }
 .my-sub-page .my-sub-list .preference-copy small {
   font-size: 12.5px !important;
-  font-weight: 400 !important;
-  line-height: 1.45 !important;
-  color: #8e8e93 !important;
+  line-height: 1.45;
 }
-.my-sub-page .toggle-pill {
-  position: relative;
-  flex: none;
-  width: 48px !important;
-  height: 28px !important;
-  padding: 0 !important;
-  border: 0 !important;
-  border-radius: 999px !important;
-  background: #d2d2d7 !important;
-  box-shadow: none !important;
-  transition: background 0.2s ease !important;
-}
-.my-sub-page .toggle-pill i {
-  position: absolute !important;
-  top: 2px !important;
-  left: 2px !important;
-  width: 24px !important;
-  height: 24px !important;
-  border-radius: 50% !important;
-  background: #ffffff !important;
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.14) !important;
-  transition: transform 0.22s cubic-bezier(0.32, 1.15, 0.45, 1) !important;
-}
-.my-sub-page .toggle-pill.on {
-  background: #f5d000 !important;
-}
-.my-sub-page .toggle-pill.on i {
-  transform: translateX(20px) !important;
-}
-.my-sub-page .my-sub-list .preference-note {
-  margin: 0 !important;
-  padding: 12px 18px !important;
-  font-size: 12.5px !important;
-  line-height: 1.55 !important;
-  color: #8e8e93 !important;
-  background: #fbfbfc !important;
-  border-bottom: 1px solid #f1f1f4 !important;
-}
-.my-sub-page .my-sub-list > .preference-note:last-child {
-  border-bottom: 0 !important;
-}
-.my-sub-page .moments-interval-control {
-  padding: 14px 18px !important;
-  background: #ffffff !important;
-  border-bottom: 1px solid #f1f1f4 !important;
-}
+.my-sub-page .preference-note,
 .my-sub-page .moments-interval-control small {
   font-size: 12.5px !important;
   line-height: 1.55;
-  color: #8e8e93;
 }
 .my-sub-page .moments-interval-heading,
 .my-sub-page .moments-interval-custom,
 .my-sub-page .moments-interval-custom input {
   font-size: 14px !important;
-}
-.my-sub-page .visitor-warning-inline {
-  margin: 10px 18px !important;
-  border-radius: 14px !important;
-  background: #f7f7f9 !important;
 }
 .my-sub-page .visitor-warning-heading strong {
   font-size: 14.5px !important;
@@ -8405,214 +8232,41 @@ function dismissFriendRequest(request) {
   font-size: 13.5px !important;
 }
 
-/* 我的页去掉顶部白色顶栏；我的页 & 聊天设置页改为偏白的浅白底色 */
-.chat-app.my-tab-active {
-  background: #fafafa !important;
-  --bottom-nav-surface: #fafafa;
-  padding-top: 0 !important;
-}
-.chat-app.my-tab-active > .topbar {
-  display: none !important;
-}
-.chat-app.my-tab-active > .chat-content {
-  padding-top: 0 !important;
-  background: #fafafa !important;
-}
-.chat-app.my-tab-active .my-page {
-  padding-top: calc(env(safe-area-inset-top, 0px) + 18px) !important;
-}
-.chat-app.my-tab-active .my-topbar {
-  display: none !important;
-}
-.chat-app .my-page,
-.chat-settings-page {
-  background: #fafafa !important;
-}
-.chat-settings-page .chat-settings-header {
-  background: #fafafa !important;
-}
-.chat-app .my-page .my-profile {
-  margin-bottom: 18px;
-}
-.chat-app .my-page .my-profile strong,
-.chat-settings-page .chat-settings-intro h3 {
+/* 我的页 & 聊天设置页：调整为一般手机应用的标准舒适字号 */
+.chat-app .my-page .my-profile strong {
   font-size: 18px !important;
-  font-weight: 600;
-  color: #1c1c1e;
 }
-
-/* 隐藏左侧图标 */
-.chat-app .my-page .my-row-icon {
-  display: none !important;
-}
-
-/* 卡片容器：纯白、大圆角、极细边框、无重阴影 */
-.chat-app .my-page .my-list {
-  display: flex;
-  flex-direction: column;
-  gap: 0 !important;
-  margin: 0 0 14px !important;
-  padding: 0 !important;
-  border-radius: 18px !important;
-  border: 1px solid rgba(0, 0, 0, 0.05) !important;
-  background: #ffffff !important;
-  box-shadow: none !important;
-  overflow: hidden;
-}
-
-/* 卡片内每一行：统一左右留白、极细横线分隔、无左侧图标 */
 .chat-app .my-page .my-row {
-  width: 100%;
-  box-sizing: border-box;
-  min-height: 56px !important;
-  margin: 0 !important;
-  padding: 15px 18px !important;
-  gap: 12px !important;
-  border: 0 !important;
-  border-bottom: 1px solid #f1f1f4 !important;
-  border-radius: 0 !important;
-  background: #ffffff !important;
-  box-shadow: none !important;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  text-align: left;
-  transition: background 0.14s ease;
+  min-height: 58px;
+  padding: 11px 2px;
+  gap: 12px;
 }
-.chat-app .my-page .my-row:active {
-  background: #f8f8fa !important;
+.chat-app .my-page .my-row-copy strong,
+.chat-settings-page .chat-setting-copy strong,
+.chat-settings-page .history-action-row {
+  font-size: 15px !important;
+  line-height: 1.4;
 }
-.chat-app .my-page .my-list > .my-row:last-child {
-  border-bottom: 0 !important;
-}
-
-/* 文字层级：左主标题 15.5px + 可选副说明 12.5px */
-.chat-app .my-page .my-row-copy {
-  min-width: 0;
-  flex: 1;
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
-.chat-app .my-page .my-row-copy strong {
-  font-size: 13px !important;
-  font-weight: 500 !important;
-  line-height: 1.35 !important;
-  color: #1c1c1e !important;
-  letter-spacing: 0.005em;
-}
-.chat-app .my-page .my-row-copy small {
+.chat-app .my-page .my-row-copy small,
+.chat-settings-page .chat-setting-copy small {
   font-size: 12.5px !important;
-  font-weight: 400 !important;
-  line-height: 1.45 !important;
-  color: #8e8e93 !important;
+  line-height: 1.45;
 }
-.chat-settings-page .history-action-label {
-  flex: 1;
-}
-.chat-settings-page .history-delete-friend-row .history-action-label {
-  color: #ff3b30 !important;
-}
-.chat-settings-page .history-action-row:disabled {
-  opacity: 0.4;
-}
-
-/* 右侧轻量箭头 */
 .chat-app .my-page .my-chevron,
 .chat-settings-page .my-chevron,
 .chat-settings-page .inline-expand-arrow {
-  flex: none;
-  color: #c7c7cc !important;
-  font-size: 17px !important;
-  font-weight: 400;
-  line-height: 1;
+  font-size: 20px;
 }
-.chat-settings-page .inline-expand-arrow.open {
-  color: #8e8e93 !important;
-}
-
-/* 开关样式：对齐参考图极简胶囊滑块（关闭浅灰，开启明黄） */
-.chat-app .my-page .my-switch,
-.chat-settings-page .toggle-switch {
-  position: relative;
-  flex: none;
-  width: 48px !important;
-  height: 28px !important;
-  padding: 0 !important;
-  border: 0 !important;
-  border-radius: 999px !important;
-  background: #d2d2d7 !important;
-  box-shadow: none !important;
-  transition: background 0.2s ease !important;
-}
-.chat-app .my-page .my-switch i,
-.chat-settings-page .toggle-switch i {
-  position: absolute !important;
-  top: 2px !important;
-  left: 2px !important;
-  width: 24px !important;
-  height: 24px !important;
-  border-radius: 50% !important;
-  background: #ffffff !important;
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.14) !important;
-  transition: transform 0.22s cubic-bezier(0.32, 1.15, 0.45, 1) !important;
-}
-.chat-app .my-page .my-switch.on,
-.chat-settings-page .toggle-switch.on {
-  background: #f5d000 !important;
-}
-.chat-app .my-page .my-switch.on i,
-.chat-settings-page .toggle-switch.on i {
-  transform: translateX(20px) !important;
-}
-
-/* 聊天设置顶部胶囊切换栏与分区标题 */
-.chat-settings-page .chat-settings-tabs {
-  background: #eaecef;
-  margin: 4px 0 14px;
+.chat-settings-page .chat-settings-intro h3 {
+  font-size: 18px !important;
 }
 .chat-settings-page .chat-settings-tab {
-  min-height: 36px;
+  min-height: 38px;
   font-size: 14px;
 }
-.chat-settings-page .chat-settings-section-divider {
-  margin: 14px 6px 8px;
-  font-size: 13px;
-  font-weight: 500;
-  color: #8e8e93;
-}
-
-/* 内联展开编辑区与选项条：对齐大图标右侧文本起点，无白底卡片 */
-.chat-settings-page .chat-inline-panel,
-.chat-settings-page .chat-inline-panel.inline-timezone-panel {
-  padding: 10px 4px 16px 62px !important;
-  background: transparent;
-  border-bottom: 0;
-}
-.chat-settings-page .inline-pill-strip,
-.chat-settings-page .inline-color-strip {
-  padding: 2px 4px 14px 62px !important;
-  margin: 0 !important;
-  background: transparent;
-  border-bottom: 0;
-}
-.chat-settings-page .flavor-badge-pill,
-.chat-settings-page .inline-clear-btn {
-  padding: 5px 12px;
-  border-radius: 10px;
-  background: #f5f5f7;
-  color: #1c1c1e;
-  font-size: 13.5px;
-  font-weight: 500;
-}
-.chat-settings-page .inline-stepper {
-  background: #f5f5f7;
-  border-radius: 10px;
-}
-.chat-settings-page .inline-stepper input {
-  font-size: 14.5px;
-  font-weight: 600;
-  color: #1c1c1e;
+.chat-settings-page .chat-setting-card {
+  min-height: 58px;
+  padding: 12px 2px;
 }
 .chat-settings-page .inline-text-input,
 .chat-settings-page .inline-date-input,
@@ -8623,9 +8277,11 @@ function dismissFriendRequest(request) {
 .chat-settings-page .inline-field-block > span,
 .chat-settings-page .inline-city-title,
 .chat-settings-page .inline-age-card,
+.chat-settings-page .inline-clear-btn,
 .chat-settings-page .inline-choice-pill strong,
 .chat-settings-page .inline-mini-segment button,
-.chat-settings-page .inline-color-option {
+.chat-settings-page .inline-color-option,
+.chat-settings-page .flavor-badge-pill {
   font-size: 13px;
 }
 .chat-settings-page .inline-panel-hint,
@@ -8633,76 +8289,10 @@ function dismissFriendRequest(request) {
 .chat-settings-page .chat-settings-footnote {
   font-size: 12px;
 }
+.chat-settings-page .inline-stepper input {
+  font-size: 14px;
+}
 .chat-settings-page .auto-status-interval {
-  margin-top: 6px;
-  align-self: flex-start;
-  height: 30px;
-  padding: 0 10px;
-  border: 0;
-  border-radius: 8px;
-  background: #f5f5f7;
-  color: #1c1c1e;
-  font: inherit;
   font-size: 13px;
-}
-
-/* 聊天设置：无白色卡片，大号 SVG 图标 + 文本标题 */
-.chat-settings-page .chat-settings-group {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  margin: 0 0 18px;
-  padding: 0;
-  border: 0;
-  border-radius: 0;
-  background: transparent;
-  box-shadow: none;
-}
-.chat-settings-page .chat-setting-card {
-  display: flex;
-  align-items: center;
-  gap: 14px;
-  width: 100%;
-  box-sizing: border-box;
-  min-height: 64px;
-  padding: 12px 4px;
-  border: 0;
-  border-radius: 14px;
-  background: transparent;
-  box-shadow: none;
-  text-align: left;
-}
-.chat-settings-page .chat-setting-card:active {
-  background: rgba(0, 0, 0, 0.04);
-}
-.chat-settings-page .chat-setting-icon,
-.chat-settings-page .history-action-icon {
-  display: grid;
-  place-items: center;
-  flex: none;
-  width: 48px;
-  height: 48px;
-  border-radius: 0;
-  background: transparent !important;
-}
-.chat-settings-page .chat-setting-icon svg,
-.chat-settings-page .history-action-icon svg {
-  width: 34px;
-  height: 34px;
-  stroke-width: 1.65;
-}
-.chat-settings-page .chat-setting-copy {
-  min-width: 0;
-  flex: 1;
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-.chat-settings-page .chat-setting-copy strong,
-.chat-settings-page .history-action-label {
-  font-size: 16px;
-  font-weight: 600;
-  line-height: 1.35;
-  color: #1c1c1e;
 }
 </style>

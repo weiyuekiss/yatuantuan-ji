@@ -1,6 +1,6 @@
 <script setup>
 import { computed, onMounted, ref, watch } from 'vue'
-import { Check, ChevronLeft, Globe, ImagePlus, Maximize2, Pencil, Sparkles } from 'lucide-vue-next'
+import { Check, ChevronLeft, ImagePlus, Maximize2 } from 'lucide-vue-next'
 import { characterFrame } from '@/components/animalFrames'
 import { loadValue, saveValue } from '@/stores/db'
 import { phoneData } from '@/stores/phone'
@@ -469,12 +469,12 @@ function saveAvatarEditor() {
           </button>
         </li>
       </ul>
-      <p v-else class="roster-empty">这个世界还没有角色，点击底部的铅笔图标开始新建。</p>
+      <p v-else class="roster-empty">这个世界还没有角色，点击底部的「+ 新建」开始。</p>
       <nav class="roster-float" aria-label="人设库操作">
-        <button type="button" aria-label="返回桌面" @click="emit('close')"><ChevronLeft :size="20" :stroke-width="1.8" /></button>
-        <button type="button" aria-label="AI 写角色" @click="aiWriteOpen = true; aiWriteError = ''"><Sparkles :size="20" :stroke-width="1.8" /></button>
-        <button type="button" aria-label="世界" @click="openWorldPanel"><Globe :size="20" :stroke-width="1.8" /></button>
-        <button type="button" class="roster-add" aria-label="新建角色" @click="openBuilder"><Pencil :size="20" :stroke-width="1.8" /></button>
+        <button type="button" aria-label="返回桌面" @click="emit('close')">←</button>
+        <button type="button" @click="aiWriteOpen = true; aiWriteError = ''">AI 写角色</button>
+        <button type="button" @click="openWorldPanel">世界</button>
+        <button type="button" class="roster-add" aria-label="新建角色" @click="openBuilder">+ 新建</button>
       </nav>
     </section>
     <section v-else-if="view === 'poster' && posterCharacter" class="pf-page nb-page" aria-label="角色档案">
@@ -1494,7 +1494,7 @@ button,input{font:inherit}
 .poster-danger>span{color:#8e8e93}
 .poster-danger-confirm{background:#b33a3a !important;border-color:#b33a3a !important;color:#fff !important}
 /* 新建角色页：浅灰底、白色档案表，虚线输入框，黑色胶囊按钮。仅作用于 .nb-page。 */
-.nb-page{background:#fff;color:#1c1c1e;padding:calc(env(safe-area-inset-top) + 52px) 16px calc(env(safe-area-inset-bottom) + 24px);align-items:flex-start}
+.nb-page{background:#f2f2f7;color:#1c1c1e;padding:calc(env(safe-area-inset-top) + 52px) 16px calc(env(safe-area-inset-bottom) + 24px);align-items:flex-start}
 .nb-page .nb-close{top:calc(env(safe-area-inset-top) + 12px);left:12px;width:36px;height:36px;display:grid;place-items:center;padding:0;border-radius:50%;background:#fff;color:#1c1c1e;box-shadow:0 1px 2px rgba(0,0,0,.06)}
 .nb-page .nb-file{width:min(100%,640px);display:flex;flex-direction:column;gap:14px;padding:16px;box-sizing:border-box;border-radius:20px;background:#fff;box-shadow:0 1px 2px rgba(0,0,0,.04)}
 .nb-head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;padding-bottom:12px;border-bottom:1px solid #e5e5ea}
@@ -1535,7 +1535,7 @@ button,input{font:inherit}
 .nb-page .nb-photo{width:128px;height:156px}}
 /* 人物应用主页：人设库。浅灰底、白色胶囊切换栏、半透明浅灰卡片，字号和间距都偏小 */
 .character-app .roster-page button:active{transform:none!important;box-shadow:none!important;filter:none!important}
-.roster-page{position:absolute;inset:0;z-index:1;display:flex;flex-direction:column;box-sizing:border-box;padding:calc(env(safe-area-inset-top) + 14px) 14px calc(env(safe-area-inset-bottom) + 60px);background:#fff;color:#1c1c1e;overflow:hidden}
+.roster-page{position:absolute;inset:0;z-index:1;display:flex;flex-direction:column;box-sizing:border-box;padding:calc(env(safe-area-inset-top) + 14px) 14px calc(env(safe-area-inset-bottom) + 60px);background:#f4f4f6;color:#1c1c1e;overflow:hidden}
 .character-app .roster-page{font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif!important}
 .roster-head{flex:none;display:flex;align-items:baseline;justify-content:space-between;gap:8px;padding:0 4px 10px}
 .roster-title{margin:0;font-size:14px;font-weight:600!important;color:#1c1c1e;letter-spacing:.01em}
@@ -1556,14 +1556,14 @@ button,input{font:inherit}
 .roster-name{overflow:hidden;white-space:nowrap;text-overflow:ellipsis;font-size:15px;font-weight:600!important;color:#1c1c1e}
 .roster-meta{overflow:hidden;white-space:nowrap;text-overflow:ellipsis;font-size:12px;color:#8e8e93}
 .roster-empty{flex:1;margin:24px 0 0;text-align:center;font-size:11px;line-height:1.6;color:#8e8e93}
-.roster-float{position:absolute;left:50%;bottom:calc(env(safe-area-inset-bottom) + 14px);transform:translateX(-50%);z-index:2;display:flex;align-items:center;gap:6px;padding:6px;box-sizing:border-box;border-radius:999px;background:#000;box-shadow:0 6px 20px rgba(0,0,0,.25);white-space:nowrap}
-.roster-float button{width:52px;height:44px;padding:0;border:0;border-radius:999px;background:transparent;color:#fff;display:grid;place-items:center;cursor:pointer;transition:background .2s ease}
-.roster-float button:hover{background:rgba(255,255,255,.14)}
-.roster-float .roster-add{background:#fff;color:#000}
-.roster-float .roster-add:hover{background:#e5e5ea}
+.roster-float{position:absolute;left:50%;bottom:calc(env(safe-area-inset-bottom) + 14px);transform:translateX(-50%);z-index:2;display:flex;align-items:center;gap:2px;padding:3px;box-sizing:border-box;border-radius:999px;background:#fff;box-shadow:0 4px 16px rgba(0,0,0,.06);white-space:nowrap}
+.roster-float button{height:28px;min-width:28px;padding:0 10px;border:0;border-radius:999px;background:transparent;font-size:11px;color:#3c3c43;cursor:pointer;transition:background .2s ease}
+.roster-float button:hover{background:#f4f4f6}
+.roster-float .roster-add{background:#ececef;color:#1c1c1e;font-weight:600!important}
+.roster-float .roster-add:hover{background:#e2e2e6}
 /* 角色档案页与新建角色页：浅灰底、白色档案卡片、浅灰输入框、无分割线、输入文字统一 12px（覆盖上方同类规则） */
 .character-app .nb-page button:active,.character-app .nbdel-card button:active{transform:none!important;box-shadow:none!important;filter:none!important}
-.nb-page{font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif!important;background:#fff;color:#1c1c1e;padding:calc(env(safe-area-inset-top) + 46px) 14px calc(env(safe-area-inset-bottom) + 24px)}
+.nb-page{font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif!important;background:#f4f4f6;color:#1c1c1e;padding:calc(env(safe-area-inset-top) + 46px) 14px calc(env(safe-area-inset-bottom) + 24px)}
 .nb-page .nb-close{top:calc(env(safe-area-inset-top) + 10px);left:12px;width:28px;height:28px;background:#e8e8ed;color:#3c3c43;box-shadow:none}
 .nb-page .nb-file{width:min(100%,540px);gap:10px;padding:14px;border:0;border-radius:18px;background:#fff;box-shadow:none;font-family:inherit!important}
 .nb-page .nb-head,.nb-page .nb-block,.nb-page .nb-foot{border:0}

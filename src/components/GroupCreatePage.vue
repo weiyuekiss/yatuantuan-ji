@@ -160,38 +160,38 @@ function submit() {
 .group-mode-list small{display:none}
 .group-mode-hint{margin:8px 0 0;color:#a0a4aa;font-size:11px;line-height:1.6}
 /* 新建群聊页：小巧精致的元素布局，浅白底，按钮为浅灰圆角胶囊，去掉分隔线 */
-.group-create{background:#fdfdfd;color:#1c1c1e;font-size:15px}
-.group-create-head{height:calc(env(safe-area-inset-top, 0px) + 56px);padding:env(safe-area-inset-top, 0px) 12px 0;background:#fdfdfd}
-.group-create-head h2{font-size:18px;font-weight:600;color:#1c1c1e}
-.group-create-back{width:36px;height:36px}
-.group-create-back svg{width:20px;height:20px}
-.group-create-done{height:34px;min-width:0;padding:0 16px;border:0;border-radius:999px;background:rgba(120,124,132,.16);color:#1c1c1e;font-size:14px;font-weight:600;cursor:pointer;transition:opacity .2s}
+.group-create{background:#fdfdfd;color:#1c1c1e;font-size:13px}
+.group-create-head{height:calc(env(safe-area-inset-top, 0px) + 48px);padding:env(safe-area-inset-top, 0px) 10px 0;background:#fdfdfd}
+.group-create-head h2{font-size:15px;font-weight:600;color:#1c1c1e}
+.group-create-back{width:32px;height:32px}
+.group-create-back svg{width:18px;height:18px}
+.group-create-done{height:28px;min-width:0;padding:0 14px;border:0;border-radius:999px;background:rgba(120,124,132,.16);color:#1c1c1e;font-size:12px;font-weight:600;cursor:pointer;transition:opacity .2s}
 .group-create-done:active{opacity:.6}
 .group-create-done:disabled{background:rgba(120,124,132,.08);color:#a0a4aa;opacity:1}
-.group-create-body{padding:6px 20px calc(env(safe-area-inset-bottom) + 28px)}
+.group-create-body{padding:4px 16px calc(env(safe-area-inset-bottom) + 24px)}
 .group-avatar-row{gap:12px;margin:4px 0 0}
-.group-avatar-pick{width:64px;height:64px;border-radius:16px;background:rgba(120,124,132,.1)}
-.group-avatar-pick svg{width:24px;height:24px}
-.group-avatar-hint{font-size:13px}
-.group-field{gap:4px;padding:10px 0;border-bottom:0}
-.group-field>span{font-size:13px;color:#8e8e93}
-.group-field input,.group-field textarea,.group-field select{font-size:16px;color:#1c1c1e}
-.group-field input,.group-field textarea{padding:10px 16px;border-radius:999px;background:rgba(120,124,132,.08)}
+.group-avatar-pick{width:52px;height:52px;border-radius:14px;background:rgba(120,124,132,.1)}
+.group-avatar-pick svg{width:20px;height:20px}
+.group-avatar-hint{font-size:11px}
+.group-field{gap:3px;padding:8px 0;border-bottom:0}
+.group-field>span{font-size:11px;color:#8e8e93}
+.group-field input,.group-field textarea,.group-field select{font-size:13px;color:#1c1c1e}
+.group-field input,.group-field textarea{padding:8px 12px;border-radius:999px;background:rgba(120,124,132,.08)}
 .group-field textarea{border-radius:14px;line-height:1.5}
 .group-field-inline{padding:8px 0}
-.group-field-inline select{height:34px;padding:0 14px;border:0;border-radius:999px;background:rgba(120,124,132,.1);color:#1c1c1e;font-size:14px;cursor:pointer}
-.group-section-title{margin:18px 0 6px;font-size:13px;color:#8e8e93}
+.group-field-inline select{height:28px;padding:0 12px;border:0;border-radius:999px;background:rgba(120,124,132,.1);color:#1c1c1e;cursor:pointer}
+.group-section-title{margin:14px 0 4px;font-size:11px;color:#8e8e93}
 .group-member-list li+li{border-top:0}
-.group-member-list label{gap:12px;padding:8px 0}
-.group-member-avatar{width:40px;height:40px;font-size:14px}
-.group-member-name{font-size:15px;color:#1c1c1e}
-.group-member-check{width:20px;height:20px;border:1.5px solid #c4c7cc}
+.group-member-list label{gap:10px;padding:6px 0}
+.group-member-avatar{width:32px;height:32px;font-size:12px}
+.group-member-name{font-size:13px;color:#1c1c1e}
+.group-member-check{width:16px;height:16px;border:1.5px solid #c4c7cc}
 .group-member-list label.on .group-member-check{border-color:#8a8e94;background:#8a8e94;box-shadow:inset 0 0 0 3px #fdfdfd}
-.group-empty{font-size:13px;padding:8px 0}
+.group-empty{font-size:11px;padding:8px 0}
 .group-mode-list{gap:6px}
-.group-mode-list label{height:36px;border-radius:999px;background:rgba(120,124,132,.1);color:#5d6269;font-size:14px}
+.group-mode-list label{height:30px;border-radius:999px;background:rgba(120,124,132,.1);color:#5d6269;font-size:12px}
 .group-mode-list label.on{background:rgba(120,124,132,.24);color:#1c1c1e;font-weight:600}
-.group-mode-list strong{font-size:14px;font-weight:600}
-.group-mode-hint{font-size:12px;color:#8e8e93}
+.group-mode-list strong{font-size:12px;font-weight:600}
+.group-mode-hint{font-size:10px;color:#8e8e93}
 </style>
 

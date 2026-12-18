@@ -383,9 +383,9 @@ function goBack() {
 .tg-bubble {
   position: relative;
   max-width: 78%;
-  padding: 8px;
+  padding: 8px 12px 6px;
   border-radius: 18px;
-  font-size: 13px;
+  font-size: 16px;
   line-height: 1.35;
   white-space: pre-wrap;
   word-break: break-word;
