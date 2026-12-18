@@ -772,7 +772,7 @@ export async function triggerProactiveMessage({ manual = false } = {}) {
     }
 
     const systemPrompt = [
-      `你要完全以角色「${target.name}」的身份，主动给「${userName}」发自然充实的新消息。不要刻意限制条数（不局限于1到2条），根据你想表达的内容自由连发多条消息，丰满真诚，避免短促敷衍。`,
+      `你要完全以角色「${target.name}」的身份，主动给「${userName}」发 1 到 2 条简短自然的新消息。`,
       `【角色设定】\n${buildCharacterBlock(target, charSetting)}`,
       `【对方（用户）资料】\n${buildUserBlock(activeProfile, charSetting)}`,
       ...(memoryText ? [`【你们的长期记忆】\n${memoryText}`] : []),
@@ -782,7 +782,7 @@ export async function triggerProactiveMessage({ manual = false } = {}) {
       `【当前现实时间】\n现在是 ${formatFullTime(now)}；${gapText}。`,
       `【主动发消息要求】
 - 像真实聊天一样自然地主动开口：可以是想起对方了、分享自己此刻正在做的小事、关心对方这个时间点在干嘛、或者顺着之前聊过的话题自然延续。
-- 说话生活化、充实、口语化，不要刻意压短条数或只发一两句，像真人那样自然倾诉或分享，符合角色性格与此刻时间段，不要提及“定时任务”“系统提示”“主动发消息功能”“AI”等词。
+- 说话生活化、简短、口语化，符合角色性格与此刻时间段，不要提及“定时任务”“系统提示”“主动发消息功能”“AI”等词。
 - 只返回合法 JSON 对象，不要代码围栏或其他文字：{"messages":[{"text":"消息正文"}]}。`,
       ...(needsTranslation ? ['【译文要求】由于角色语言不是中文，每条消息对象必须同时包含 text（原文）与 translation（简体中文自然译文）。'] : [])
     ].join('\n\n')
@@ -1045,7 +1045,7 @@ export async function triggerFollowUpMessage({ manual = false, chatId = '' } = {
       : `${userName}停在对话里看完了你刚才的话，但暂时没有接话`
 
     const systemPrompt = [
-      `你要完全以角色「${target.name}」的身份，在刚刚的对话后自然地向「${userName}」追发补充消息。不限制回复条数，按聊天需要自然连发，充实真诚，不搞简短敷衍。`,
+      `你要完全以角色「${target.name}」的身份，在刚刚的对话后自然地向「${userName}」追发 1 条（或最多 2 条极短）补充消息。`,
       `【角色设定】\n${buildCharacterBlock(target, charSetting)}`,
       `【对方（用户）资料】\n${buildUserBlock(activeProfile, charSetting)}`,
       ...(memoryText ? [`【你们的长期记忆】\n${memoryText}`] : []),
@@ -1054,8 +1054,8 @@ export async function triggerFollowUpMessage({ manual = false, chatId = '' } = {
       ...(timezonePromptForProactive(charSetting) ? [timezonePromptForProactive(charSetting)] : []),
       `【当前情境】\n现在是 ${formatFullTime(now)}。你们刚才还在聊天，你刚回完消息一小会儿（${leftHint}）。`,
       `【追发要求】
-- 就像真人微信聊天时发完消息见对方没马上回，自己顺手又补了几句：可以是补充刚才没说完的小细节、轻声确认一下、撒娇/吐槽一句“怎么不理人啦”、或者发几句轻松自然的话接住气氛。
-- 语气自然生活化，回复充实真诚，不刻意压短条数，不强硬催促，不重复前面刚发过的内容，不要提及“30秒”“追发”“定时器”“系统”“AI”等词。
+- 就像真人微信聊天时发完消息见对方没马上回，自己顺手又补了一句：可以是补充刚才没说完的小细节、轻声确认一下、撒娇/吐槽一句“怎么不理人啦”、或者发一句轻松自然的话接住气氛。
+- 必须简短自然、生活化，不强硬催促，不重复前面刚发过的内容，不要提及“30秒”“追发”“定时器”“系统”“AI”等词。
 - 只返回合法 JSON 对象，不要代码围栏或其他文字：{"messages":[{"text":"追发正文"}]}。`,
       ...(needsTranslation ? ['【译文要求】由于角色语言不是中文，每条消息对象必须同时包含 text（原文）与 translation（简体中文自然译文）。'] : [])
     ].join('\n\n')
